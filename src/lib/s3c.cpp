@@ -18,6 +18,7 @@
 #include "config.h"
 #include "lib_ctx.hpp"
 #include "tek-steamclient/base.h"
+#include "tek-steamclient/cache.h"
 #include "tek-steamclient/error.h"
 #include "utils.h"
 #include "zlib_api.h"

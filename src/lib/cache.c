@@ -12,6 +12,8 @@
 /// Implementation of library context cache API.
 ///
 //===----------------------------------------------------------------------===//
+#include "tek-steamclient/cache.h"
+
 #include "lib_ctx_accessors.h"
 #include "os.h"
 #include "tek-steamclient/base.h"

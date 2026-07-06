@@ -17,6 +17,7 @@
 
 #include "common/error.h"
 #include "tek-steamclient/base.h"
+#include "tek-steamclient/cache.h"
 #include "tek-steamclient/cm.h"
 #include "tek-steamclient/error.h"
 #include "tek/steamclient/cm/emsg.pb.h"

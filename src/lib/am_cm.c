@@ -20,6 +20,7 @@
 #include "os.h"
 #include "tek-steamclient/am.h"
 #include "tek-steamclient/base.h"
+#include "tek-steamclient/cache.h"
 #include "tek-steamclient/cm.h"
 #include "tek-steamclient/error.h"
 #ifdef TSCB_S3C
