@@ -19,7 +19,7 @@
 
 #include <stdint.h>
 
-#ifdef TEK_SCB_ZNG
+#ifdef TSCB_ZNG
 #include <zlib-ng.h>
 
 typedef zng_stream tsci_z_stream;
@@ -29,7 +29,7 @@ typedef zng_stream tsci_z_stream;
 #define tsci_z_inflateInit2 zng_inflateInit2
 #define tsci_z_inflateReset2 zng_inflateReset2
 
-#else // def TEK_SCB_ZNG
+#else // def TSCB_ZNG
 #include <zlib.h>
 
 typedef z_stream tsci_z_stream;
@@ -39,4 +39,4 @@ typedef z_stream tsci_z_stream;
 #define tsci_z_inflateInit2 inflateInit2
 #define tsci_z_inflateReset2 inflateReset2
 
-#endif // def TEK_SCB_ZNG else
+#endif // def TSCB_ZNG else

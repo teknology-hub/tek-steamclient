@@ -25,7 +25,7 @@
 
 int tscl_process_args(int argc, tek_sc_os_char **argv, tscl_command **cmds) {
   if (!tscl_os_strcmp(argv[1], TEK_SC_OS_STR("--version"))) {
-    printf("tek-steamclient %s\n", tek_sc_version());
+    printf("tek-steamclient %s\n", tsc_version());
     *cmds = nullptr;
     return 0;
   }
@@ -47,7 +47,7 @@ int tscl_process_args(int argc, tek_sc_os_char **argv, tscl_command **cmds) {
                      "  help  (interactive mode only) List available commands\n"
                      "  exit  (interactive mode only) Exit the program\n"
                      "  quit  (interactive mode only) Synonym for \"exit\""));
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
     // L18N: output of tek-sc-cli's "--help" command-line argument (application
     //    manager module).
     puts(tsc_gettext(
@@ -86,7 +86,7 @@ int tscl_process_args(int argc, tek_sc_os_char **argv, tscl_command **cmds) {
         "  am cancel-job <item_id>                               Cancel a job "
         "for specified item, cleaning up its cache directory and resetting its "
         "state"));
-#ifdef TEK_SCB_CLI_DUMP
+#ifdef TSCB_CLI_DUMP
     // L18N: output of tek-sc-cli's "--help" command-line argument ("am dump"
     //    command)
     puts(tsc_gettext(
@@ -98,9 +98,9 @@ int tscl_process_args(int argc, tek_sc_os_char **argv, tscl_command **cmds) {
         "paused after creating that file. <type> must be one of: \"manifest\", "
         "\"patch\", \"vcache\", \"delta\". <manifest_id> is only used when "
         "<type> is \"manifest\" and can be set to 0 otherwise"));
-#endif // def TEK_SCB_CLI_DUMP
-#endif // def TEK_SCB_AM
-#ifdef TEK_SCB_S3C
+#endif // def TSCB_CLI_DUMP
+#endif // def TSCB_AM
+#ifdef TSCB_S3C
     // L18N: output of tek-sc-cli's "--help" command-line argument ("s3c
     //    sync-manifest" command)
     puts(tsc_gettext(
@@ -108,7 +108,7 @@ int tscl_process_args(int argc, tek_sc_os_char **argv, tscl_command **cmds) {
         "  s3c sync-manifest <url>  Synchronize manifest of tek-s3 server at "
         "specified URL, i.e. fetch its depot decryption keys and update list "
         "of apps/depots that it can provide manifest request codes for"));
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
     *cmds = nullptr;
     return 0;
   }
@@ -133,11 +133,11 @@ int tscl_process_args(int argc, tek_sc_os_char **argv, tscl_command **cmds) {
       case TSCL_CMD_TYPE_exit:
         name = "exit/quit";
         break;
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
       case TSCL_CMD_TYPE_am_status:
         name = "am status";
         break;
-#endif // def TEK_SCB_AM
+#endif // def TSCB_AM
       default:
         name = nullptr;
         break;

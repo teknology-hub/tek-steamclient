@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifdef TEK_SCB_GETTEXT
+#ifdef TSCB_GETTEXT
 #include <libintl.h>
 
 [[gnu::returns_nonnull, gnu::nonnull(1), gnu::access(read_only, 1),
@@ -34,11 +34,11 @@
   return dgettext("tek-steamclient", msg);
 }
 
-#else // def TEK_SCB_GETTEXT
+#else // def TSCB_GETTEXT
 
 #define tsc_gettext(msg) msg
 
-#endif // def TEK_SCB_GETTEXT else
+#endif // def TSCB_GETTEXT else
 
 //===-- Private functions -------------------------------------------------===//
 
@@ -84,6 +84,26 @@ static inline const char *tscp_msg_errc(tek_sc_errc errc) {
     return tsc_gettext("Failed to set Steam Workshop item directory");
   case TEK_SC_ERRC_am_wt:
     return tsc_gettext("Worker thread error");
+  case TEK_SC_ERRC_cache_db_open:
+    return tsc_gettext("Failed to open cache database file");
+  case TEK_SC_ERRC_cache_db_tbl_create:
+    return tsc_gettext("Failed to create a cache database table");
+  case TEK_SC_ERRC_cache_db_tbl_drop:
+    return tsc_gettext("Failed to drop cache database tables");
+  case TEK_SC_ERRC_cache_db_tbl_names:
+    return tsc_gettext("Failed to query cache database table names");
+  case TEK_SC_ERRC_cache_dir_open:
+    return tsc_gettext("Failed to create/open cache directory");
+  case TEK_SC_ERRC_cache_dir_path:
+    return tsc_gettext("Failed to get cache directory location");
+  case TEK_SC_ERRC_cache_trans_begin:
+    return tsc_gettext("Failed to begin cache database transaction");
+  case TEK_SC_ERRC_cache_trans_commit:
+    return tsc_gettext("Failed to commit cache database transaction");
+  case TEK_SC_ERRC_cache_ver_query:
+    return tsc_gettext("Failed to query cache database version");
+  case TEK_SC_ERRC_cache_ver_write:
+    return tsc_gettext("Failed to write cache database version");
   case TEK_SC_ERRC_cm_access_token:
     return tsc_gettext("Failed to get PICS access token");
   case TEK_SC_ERRC_cm_access_token_denied:
@@ -160,6 +180,8 @@ static inline const char *tscp_msg_errc(tek_sc_errc errc) {
     return tsc_gettext("Failed to initialize curl easy handle");
   case TEK_SC_ERRC_curlm_init:
     return tsc_gettext("Failed to initialize curl multi handle");
+  case TEK_SC_ERRC_curl_global_init:
+    return tsc_gettext("Failed to initialize libcurl global state");
   case TEK_SC_ERRC_curl_url:
     return tsc_gettext("Failed to initialize curl URL handle");
   case TEK_SC_ERRC_delta_deserialize:
@@ -236,6 +258,12 @@ static inline const char *tscp_msg_errc(tek_sc_errc errc) {
     return tsc_gettext("Unknown chunk compression method");
   case TEK_SC_ERRC_up_to_date:
     return tsc_gettext("Item installation is already up to date");
+  case TEK_SC_ERRC_uv_async_init:
+    return tsc_gettext("Failed to initialize a libuv async handle");
+  case TEK_SC_ERRC_uv_loop_init:
+    return tsc_gettext("Failed to initialize a libuv loop handle");
+  case TEK_SC_ERRC_uv_thread_create:
+    return tsc_gettext("Failed to create a thread for libuv event loop");
   case TEK_SC_ERRC_vc_deserialize:
     return tsc_gettext("Verification cache deserialization error");
   case TEK_SC_ERRC_vc_manifest_mismatch:

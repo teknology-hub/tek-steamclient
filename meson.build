@@ -18,7 +18,7 @@ if get_option('cli') and get_option('cli_dump') and (
    not get_option('app_manager'))
   error('"cli_dump" option requires "app_manager" to be enabled as well')
 endif
-add_project_arguments('-DTEK_SC_IMPL', language: ['c', 'cpp'])
+add_project_arguments('-DTSC_IMPL', language: ['c', 'cpp'])
 is_linux = host_machine.system() == 'linux' or host_machine.system() == 'android'
 is_windows = host_machine.system() == 'windows'
 is_macos = host_machine.system() == 'darwin'
@@ -89,31 +89,31 @@ if liburing_valid
 endif # liburing_valid
 soversion = meson.project_version().split('.')[0]
 config = {
-  'TEK_SC_VERSION': '"' + meson.project_version() + '"',
-  'TEK_SC_UA': '"tek-steamclient/' + meson.project_version() + '"',
-  'TEK_SCB_ZNG': zlib_dep.name() == 'zlib-ng',
-  'TEK_SCB_GETTEXT': get_option('gettext'),
-  'TEK_SCB_S3C': get_option('s3_client'),
-  'TEK_SCB_CONTENT': get_option('content'),
-  'TEK_SCB_SP': get_option('steampipe'),
-  'TEK_SCB_CHUNKS_PER_SRV': get_option('chunks_per_srv'),
-  'TEK_SCB_AM': get_option('app_manager'),
-  'TEK_SCB_CLI_DUMP': get_option('cli_dump')
+  'TSC_VERSION': '"' + meson.project_version() + '"',
+  'TSC_UA': '"tek-steamclient/' + meson.project_version() + '"',
+  'TSCB_ZNG': zlib_dep.name() == 'zlib-ng',
+  'TSCB_GETTEXT': get_option('gettext'),
+  'TSCB_S3C': get_option('s3_client'),
+  'TSCB_CONTENT': get_option('content'),
+  'TSCB_SP': get_option('steampipe'),
+  'TSCB_CHUNKS_PER_SRV': get_option('chunks_per_srv'),
+  'TSCB_AM': get_option('app_manager'),
+  'TSCB_CLI_DUMP': get_option('cli_dump')
 }
 if is_linux
   config += {
-    'TEK_SCB_CFR': compiler.has_function('copy_file_range',
+    'TSCB_CFR': compiler.has_function('copy_file_range',
       args: '-D_GNU_SOURCE', prefix: '#include <unistd.h>'),
-    'TEK_SCB_RENAMEAT2': compiler.has_function('renameat2',
+    'TSCB_RENAMEAT2': compiler.has_function('renameat2',
       args: '-D_GNU_SOURCE', prefix: '#include <stdio.h>'),
-    'TEK_SCB_STATX': compiler.has_function('statx', args: '-D_GNU_SOURCE',
+    'TSCB_STATX': compiler.has_function('statx', args: '-D_GNU_SOURCE',
       prefix: '#include <sys/stat.h>'),
-    'TEK_SCB_IO_URING': liburing_dep.found(),
+    'TSCB_IO_URING': liburing_dep.found(),
   }
 endif # is_linux
 if mz_needed and mz_dep.name() == 'minizip-ng'
   config += {
-    'TEK_SCB_MZNG_HDR_DIR': compiler.has_header('minizip-ng/mz.h',
+    'TSCB_MZNG_HDR_DIR': compiler.has_header('minizip-ng/mz.h',
       dependencies: mz_dep)
   }
 endif # mz_needed and mz_dep.name() == 'minizip-ng'
@@ -129,7 +129,7 @@ if get_option('gettext')
 endif # get_option('gettext')
 
 ### libtek-steamclient
-lib_args = ['-DTEK_SC_EXPORT']
+lib_args = ['-DTSC_EXPORT']
 if zlib_dep.name() == 'zlib'
   lib_args += ['-DZLIB_CONST']
 endif # zlib_dep.name() == 'zlib'
@@ -212,8 +212,8 @@ libtek_steamclient = library(
   lib_src,
   c_args: lib_args,
   cpp_args: lib_args,
-  c_static_args: '-DTEK_SC_STATIC',
-  cpp_static_args: '-DTEK_SC_STATIC',
+  c_static_args: '-DTSC_STATIC',
+  cpp_static_args: '-DTSC_STATIC',
   darwin_versions: [f'@soversion@.0.0', meson.project_version().split('-')[0]],
   dependencies: lib_deps,
   gnu_symbol_visibility: 'hidden',
@@ -225,7 +225,7 @@ pkgconfig = import('pkgconfig')
 if meson.version().version_compare('>=1.11.0')
   pkgconfig.generate(
     libtek_steamclient,
-    cflags_private: '-DTEK_SC_STATIC',
+    cflags_private: '-DTSC_STATIC',
     description: 'An open-source partial Steam client implementation',
     url: 'https://github.com/teknology-hub/tek-steamclient'
   )
@@ -237,7 +237,7 @@ else # meson.version().version_compare('>=1.11.0')
   )
 endif # meson.version().version_compare('>=1.11.0') else
 
-### tek-sc-cli
+### tsc-cli
 cli_deps = []
 if get_option('gettext')
   cli_deps += intl_dep
@@ -249,12 +249,12 @@ static_arg_arr = (
     get_option('default_library') == 'both'
     and get_option('default_both_libraries') == 'static'
   )
-) ? '-DTEK_SC_STATIC' : []
+) ? '-DTSC_STATIC' : []
 if is_windows
   cli_deps += win_deps
   configure_file(
-    input: 'res/tek-sc-cli.manifest.in',
-    output: 'tek-sc-cli.manifest',
+    input: 'res/tsc-cli.manifest.in',
+    output: 'tsc-cli.manifest',
     configuration: {'version': rc_version.replace(',', '.')}
   )
   configure_file(
@@ -264,8 +264,8 @@ if is_windows
   )
   cli_src += winmod.compile_resources(
     configure_file(
-      input: 'res/tek-sc-cli.rc.in',
-      output: 'tek-sc-cli.rc',
+      input: 'res/tsc-cli.rc.in',
+      output: 'tsc-cli.rc',
       configuration: {
         'file_version': rc_version,
         'pretty_version': meson.project_version(),
@@ -280,8 +280,8 @@ endif # is_windows
 if get_option('cli_dump')
   cli_deps += libzstd_dep
 endif # get_option('cli_dump')
-tek_sc_cli = executable(
-  'tek-sc-cli',
+tsc_cli = executable(
+  'tsc-cli',
   cli_src,
   build_by_default: get_option('cli'),
   c_args: static_arg_arr,

@@ -20,7 +20,7 @@
 
 #include "base.h" // IWYU pragma: keep
 
-#ifdef TEK_SC_IMPL
+#ifdef TSC_IMPL
 // Include windows.h with API set reduced as much as possible
 #ifdef _WIN32_WINNT
 #undef _WIN32_WINNT
@@ -59,7 +59,7 @@
 #define NOPROFILER
 #define NODEFERWINDOWPOS
 #define NOMCX
-#endif // def TEK_SC_IMPL
+#endif // def TSC_IMPL
 #include <windows.h>
 
 /// OS type for pathname characters.
@@ -72,7 +72,7 @@ typedef _Null_unspecified HANDLE tek_sc_os_handle;
 /// Make a string literal for @ref tek_sc_os_char string.
 #define TEK_SC_OS_STR(str) L##str
 
-#ifndef TEK_SC_STATIC
+#ifndef TSC_STATIC
 
 /// If library was built with localization support, extract localization files
 ///    to specified directory and use them.
@@ -82,11 +82,11 @@ typedef _Null_unspecified HANDLE tek_sc_os_handle;
 /// @param [in] path
 ///    Path to the directory where a directory structure similar to Unix'
 ///    `/usr/locale` will be created at, as a null-terminated string.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
 void tek_sc_load_locale(const tek_sc_os_char *_Nonnull path);
 
-#endif // ndef TEK_SC_STATIC
+#endif // ndef TSC_STATIC
 
 #elifdef __linux__ // def _WIN32
 // Linux-specific declarations

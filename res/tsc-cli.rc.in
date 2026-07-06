@@ -5,7 +5,7 @@
 #undef APSTUDIO_HIDDEN_SYMBOLS
 #undef APSTUDIO_READONLY_SYMBOLS
 
-CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "tek-sc-cli.manifest"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "tsc-cli.manifest"
 APPICON ICON "tek-steamclient.ico"
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION     @file_version@
@@ -23,9 +23,9 @@ BEGIN
       VALUE "CompanyName", "TEKnology Hub"
       VALUE "FileDescription", "TEK Steam Client CLI"
       VALUE "FileVersion", "@pretty_version@"
-      VALUE "InternalName", "tek-sc-cli"
+      VALUE "InternalName", "tsc-cli"
       VALUE "LegalCopyright", "Copyright (c) 2025-2026 Nuclearist"
-      VALUE "OriginalFilename", "tek-sc-cli.exe"
+      VALUE "OriginalFilename", "tsc-cli.exe"
       VALUE "ProductName", "TEK Steam Client"
       VALUE "ProductVersion", "@pretty_version@"
     END
@@ -36,11 +36,11 @@ BEGIN
   END
 END
 
-#ifdef TEK_SC_STATIC
+#ifdef TSC_STATIC
 1000 RCDATA
 BEGIN
   @loc_list@
   L"\0"
 END
 @loc_defs@
-#endif // def TEK_SC_STATIC
+#endif // def TSC_STATIC

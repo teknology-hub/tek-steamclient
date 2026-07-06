@@ -176,7 +176,7 @@ struct tek_sc_am_item_desc {
   /// Pointer to the next item descriptor in the list.
   tek_sc_am_item_desc *_Nullable next;
   /// ID of the Steam item described by this structure.
-  tek_sc_item_id id;
+  tsc_item_id id;
   /// Current status of the item.
   tek_sc_am_item_status status;
   /// ID of the manifest describing current item installation, `0` if unknown.
@@ -217,10 +217,10 @@ extern "C" {
 ///    to other functions. It must be destroyed with @ref tek_sc_am_destroy
 ///    after use. `nullptr` may be returned on failure, check @p err for
 ///    details.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::access(write_only, 3),
   gnu::null_terminated_string_arg(2)]] tek_sc_am
-    *_Nullable tek_sc_am_create(tek_sc_lib_ctx *_Nonnull lib_ctx,
+    *_Nullable tek_sc_am_create(tsc_lib_ctx *_Nonnull lib_ctx,
                                 const tek_sc_os_char *_Nonnull dir,
                                 tek_sc_err *_Nonnull err);
 
@@ -228,7 +228,7 @@ extern "C" {
 ///
 /// @param [in, out] am
 ///    Pointer to the application manager instance to destroy.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_am_destroy(tek_sc_am *_Nonnull am);
 
 /// Set the base directory for Steam Workshop items.
@@ -241,7 +241,7 @@ void tek_sc_am_destroy(tek_sc_am *_Nonnull am);
 ///    null-terminated string. The parent of this directory must exist.
 ///    `nullptr` can be specified to unset the directory and close current one.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
 tek_sc_err tek_sc_am_set_ws_dir(tek_sc_am *_Nonnull am,
                                 const tek_sc_os_char *_Nullable ws_dir);
@@ -258,10 +258,10 @@ tek_sc_err tek_sc_am_set_ws_dir(tek_sc_am *_Nonnull am,
 ///    descriptor in application manager's linked list if there is any,
 ///    otherwise pointer to the state descriptor of specified item, or
 ///    `nullptr` if @p am doesn't have it.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1),
   gnu::access(read_only, 2)]] tek_sc_am_item_desc
     *_Nullable tek_sc_am_get_item_desc(tek_sc_am *_Nonnull am,
-                                       const tek_sc_item_id *_Nullable item_id);
+                                       const tsc_item_id *_Nullable item_id);
 
 /// Lock application manager's internal mutex to prevent it from adding entries
 ///    to/removing entries from its item state descriptor linked list until
@@ -269,7 +269,7 @@ tek_sc_err tek_sc_am_set_ws_dir(tek_sc_am *_Nonnull am,
 ///
 /// @param [in, out] am
 ///    Pointer to the application manager instance to lock.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_am_item_descs_lock(tek_sc_am *_Nonnull am);
 
 /// Unock application manager's internal mutex previously locked by
@@ -277,7 +277,7 @@ void tek_sc_am_item_descs_lock(tek_sc_am *_Nonnull am);
 ///
 /// @param [in, out] am
 ///    Pointer to the application manager instance to unlock.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_am_item_descs_unlock(tek_sc_am *_Nonnull am);
 
 /// Check for item updates on specified application manager instance.
@@ -292,7 +292,7 @@ void tek_sc_am_item_descs_unlock(tek_sc_am *_Nonnull am);
 ///    up to 5 CM requests, so in worst case it may be assumed to take
 ///    `timeout_ms * 5` ms to run.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 tek_sc_err tek_sc_am_check_for_upds(tek_sc_am *_Nonnull am, long timeout_ms);
 
 /// Create an application manager job for specified item.
@@ -328,11 +328,11 @@ tek_sc_err tek_sc_am_check_for_upds(tek_sc_am *_Nonnull am, long timeout_ms);
 ///    Optional address of variable that on success receives pointer to the
 ///    @ref tek_sc_am_item_desc for the item.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::access(write_only, 5)]]
 tek_sc_err
 tek_sc_am_create_job(tek_sc_am *_Nonnull am,
-                     const tek_sc_item_id *_Nonnull item_id,
+                     const tsc_item_id *_Nonnull item_id,
                      uint64_t manifest_id, bool force_verify,
                      tek_sc_am_item_desc *_Nullable *_Nullable item_desc);
 
@@ -354,7 +354,7 @@ tek_sc_am_create_job(tek_sc_am *_Nonnull am,
 ///    indicates that there is no update available, or verification found no
 ///    mismatches; @ref TEK_SC_ERRC_paused indicates that the job has been
 ///    paused.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2), clang::callback(upd_handler, __, __)]]
 tek_sc_err tek_sc_am_run_job(tek_sc_am *_Nonnull am,
                              tek_sc_am_item_desc *_Nonnull item_desc,
@@ -364,7 +364,7 @@ tek_sc_err tek_sc_am_run_job(tek_sc_am *_Nonnull am,
 ///
 /// @param [in, out] item_desc
 ///    Pointer to the item state descriptor whose job is to be paused.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_am_pause_job(tek_sc_am_item_desc *_Nonnull item_desc);
 
 /// Cancel specified job, that is clean its cache directory and reset the state.
@@ -377,7 +377,7 @@ void tek_sc_am_pause_job(tek_sc_am_item_desc *_Nonnull item_desc);
 /// @param [in, out] item_desc
 ///    Pointer to the item state descriptor whose job is to be cancelled.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_write, 2)]]
 tek_sc_err tek_sc_am_cancel_job(tek_sc_am *_Nonnull am,
                                 tek_sc_am_item_desc *_Nonnull item_desc);

@@ -110,7 +110,7 @@ void cm_conn::handle_logon(const MessageHeader &header, const void *data,
     }
     state.store(conn_state::signed_in, std::memory_order::release);
     // Setup heartbeat timer
-    if (uv_timer_init(&ctx.loop, &heartbeat_timer) == 0) {
+    if (uv_timer_init(ctx.loop, &heartbeat_timer) == 0) {
       heartbeat_active = true;
       ++ref_count;
       uv_handle_set_data(reinterpret_cast<uv_handle_t *>(&heartbeat_timer),

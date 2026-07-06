@@ -91,7 +91,7 @@ struct tsci_am_cm_ctx {
   /// Value set to `1` when CM request is completed.
   _Atomic(uint32_t) completed;
   /// Pointer to the ID of the item to perform request for.
-  const tek_sc_item_id *_Nullable item_id;
+  const tsc_item_id *_Nullable item_id;
   union {
     /// Pointer to the job context that receives SteamPipe server list.
     tsci_am_job_ctx *_Nonnull job_ctx;
@@ -139,7 +139,7 @@ struct tsci_am_job_ctx {
 /// @copydoc tek_sc_am
 struct tek_sc_am {
   /// Pointer to the library context to use.
-  tek_sc_lib_ctx *_Nonnull lib_ctx;
+  tsc_lib_ctx *_Nonnull lib_ctx;
   /// Head of the linked list of item state descriptors.
   tsci_am_item_desc *_Nullable item_descs;
   /// Mutex locking concurrent modification access (adding/removing entries) to
@@ -174,8 +174,8 @@ struct tek_sc_am {
 ///    @p right.
 [[gnu::nothrow, gnu::nonnull(1, 2), gnu::access(read_only, 1),
   gnu::access(read_only, 2)]]
-static inline int tsci_am_cmp_item_id(const tek_sc_item_id *_Nonnull left,
-                                      const tek_sc_item_id *_Nonnull right) {
+static inline int tsci_am_cmp_item_id(const tsc_item_id *_Nonnull left,
+                                      const tsc_item_id *_Nonnull right) {
   if (left->app_id != right->app_id) {
     return left->app_id < right->app_id ? -1 : 1;
   }
@@ -210,7 +210,7 @@ void tsci_am_job_finish_dir(tek_sc_dd_dir *_Nonnull dir);
 /// @return A @ref tek_sc_err indicating the result of operation.
 [[gnu::nonnull(2), gnu::access(read_only, 2)]]
 tek_sc_err tsci_am_clean_job_dir(tek_sc_os_handle data_dir_handle,
-                                 const tek_sc_item_id *_Nonnull item_id);
+                                 const tsc_item_id *_Nonnull item_id);
 
 /// Parse a Steam application's info VDF and extract latest manifest IDs from
 ///    it.
@@ -241,7 +241,7 @@ bool tsci_am_parse_app_info(tek_sc_am *_Nonnull am, const char *_Nonnull buf,
 [[gnu::visibility("internal"), gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2)]]
 tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *_Nonnull am,
-                                     const tek_sc_item_id *_Nonnull item_id);
+                                     const tsc_item_id *_Nonnull item_id);
 
 /// Get SteamPipe server list from Steam CM.
 ///
@@ -267,7 +267,7 @@ tek_sc_err tsci_am_get_sp_servers(tek_sc_am *_Nonnull am,
 [[gnu::visibility("internal"), gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2)]]
 tek_sc_err tsci_am_get_depot_key(tek_sc_am *_Nonnull am,
-                                 const tek_sc_item_id *_Nonnull item_id);
+                                 const tsc_item_id *_Nonnull item_id);
 
 /// Get a manifest request code from Steam CM.
 ///
@@ -285,7 +285,7 @@ tek_sc_err tsci_am_get_depot_key(tek_sc_am *_Nonnull am,
   gnu::access(read_write, 1), gnu::access(read_only, 2),
   gnu::access(write_only, 4)]]
 tek_sc_err tsci_am_get_mrc(tek_sc_am *_Nonnull am,
-                           const tek_sc_item_id *_Nonnull item_id,
+                           const tsc_item_id *_Nonnull item_id,
                            uint64_t manifest_id, uint64_t *_Nonnull mrc);
 
 /// Get patch availability information from Steam CM.
@@ -307,7 +307,7 @@ tek_sc_err tsci_am_get_mrc(tek_sc_am *_Nonnull am,
   gnu::access(read_write, 1), gnu::access(read_only, 2),
   gnu::access(write_only, 5)]]
 tek_sc_err tsci_am_get_patch_info(tek_sc_am *_Nonnull am,
-                                  const tek_sc_item_id *_Nonnull item_id,
+                                  const tsc_item_id *_Nonnull item_id,
                                   uint64_t source_manifest_id,
                                   uint64_t target_manifest_id,
                                   bool *_Nonnull available);

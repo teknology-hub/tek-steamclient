@@ -9,7 +9,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// Definitions of @ref tek_sc_lib_ctx structure and related types to be used by
+/// Definitions of @ref tsc_lib_ctx structure and related types to be used by
 ///    library implementation modules.
 ///
 //===----------------------------------------------------------------------===//
@@ -18,14 +18,15 @@
 #include "tek-steamclient/base.h"
 
 #include "config.h" // IWYU pragma: keep
+#include "tek-steamclient/error.h" // IWYU pragma: keep
 #include "tek/steamclient/cm/msg_payloads/os_type.pb.h"
 #include "ws_conn.hpp"
 
 #include <atomic>
 #include <cstdint>
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
 #include <ctime>
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
 #include <curl/curl.h>
 #include <map>
 #include <memory>
@@ -37,7 +38,7 @@
 
 namespace tek::steamclient {
 
-using lib_ctx = tek_sc_lib_ctx;
+using lib_ctx = tsc_lib_ctx;
 
 /// libuv event loop state values.
 enum class loop_state : std::uint32_t {
@@ -48,23 +49,6 @@ enum class loop_state : std::uint32_t {
   /// An error has occurred when setting up the event loop.
   error
 };
-
-/// Flags indicating which cache fields have changed and should be written back
-///    to the cache file.
-enum class [[clang::flag_enum]] dirty_flag {
-  /// No fields have changed.
-  none,
-  /// `cm_servers` has changed.
-  cm_servers = 1 << 0,
-#ifdef TEK_SCB_S3C
-  /// `s3_servers` and/or `s3_cache` have changed.
-  s3 = 1 << 2
-#endif // def TEK_SCB_S3C
-};
-
-constexpr bool operator&(dirty_flag left, dirty_flag right) noexcept {
-  return static_cast<int>(left) & static_cast<int>(right);
-}
 
 /// Steam CM server entry.
 struct cm_server {
@@ -84,7 +68,7 @@ struct ws_conn_request {
   long timeout_ms;
 };
 
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
 namespace s3c {
 
 /// tek-s3 server entry.
@@ -105,18 +89,20 @@ struct cache_entry {
 };
 
 } // namespace s3c
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
 
 } // namespace tek::steamclient
 
 using namespace tek::steamclient;
 
 /// @copydoc tek_sc_lib_ctx
-struct tek_sc_lib_ctx {
+struct tsc_lib_ctx {
   /// Futex indicating current libuv event loop state.
   std::atomic<loop_state> state{loop_state::stopped};
   /// Cached OS type value.
   cm::msg_payloads::OsType os_type;
+  /// Pointer to the libuv event loop running CM clients.
+  uv_loop_t *loop;
   /// curl multi handle used for establishing WebSocket connections.
   std::unique_ptr<CURLM, decltype(&curl_multi_cleanup)> curlm{
       nullptr, curl_multi_cleanup};
@@ -138,9 +124,10 @@ struct tek_sc_lib_ctx {
   ///    @ref cm_servers_iter.
   std::mutex cm_servers_mtx;
   /// Cache database connection handle.
-  std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> cache{nullptr,
-                                                              sqlite3_close_v2};
-#ifdef TEK_SCB_S3C
+  sqlite3 *cache;
+  /// Futex locking concurrent sqlite3 transactions on @ref cache.
+  std::atomic_uint32_t cache_ftx;
+#ifdef TSCB_S3C
   /// Known tek-s3u server URLs.
   std::vector<std::string> s3u_servers;
   /// Iterator pointing to the next tek-s3u server to use.
@@ -153,20 +140,23 @@ struct tek_sc_lib_ctx {
   /// Mutex locking concurrent access to @ref s3u_servers, @ref s3u_servers_it,
   ///    @ref s3_servers and @ref s3_cache.
   std::mutex s3_mtx;
-#endif // def TEK_SCB_S3C
-  /// Flags indicating which cache fields have changed and should be written
-  ///    back to the cache file. Holds a @ref tek::steamclient::dirty_flag
-  ///    value.
-  std::atomic_int dirty_flags;
+#endif // def TSCB_S3C
+  /// Number of active references to context's libuv handles.
+  std::atomic_int ref_count;
   /// Pre-checked value indicating whether loaded libcurl supports WSS protocol.
   bool wss_supported;
-  /// libuv event loop running CM clients.
-  uv_loop_t loop;
+  /// Cache database handle created by tek-steamclient if user didn't provide
+  ///    any.
+  std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> cache_storage{
+      nullptr, sqlite3_close_v2};
   /// Async handle for interrupting @ref loop to stop it or initiate
   /// connections.
   uv_async_t loop_async;
   /// Timer that runs @ref curlm's timeouts.
   uv_timer_t curlm_timer;
-  /// Thread that creates and runs the libuv event loop.
+  /// Thread that is created for initializing and running a libuv event loop if
+  ///    user didn't provide any.
   uv_thread_t loop_thread;
+  /// If @ref loop_thread's loop setup fails, the error that it received.
+  tsc_res init_err;
 };

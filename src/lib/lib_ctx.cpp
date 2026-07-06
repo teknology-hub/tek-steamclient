@@ -14,20 +14,24 @@
 //===----------------------------------------------------------------------===//
 #include "lib_ctx.hpp"
 
+#include "common/error.h"
 #include "config.h"
+#include "lib_ctx_accessors.h"
 #include "os.h"
 #include "tek-steamclient/base.h"
 #include "tek/steamclient/cm/msg_payloads/os_type.pb.h"
 #include "ws_conn.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
 #include <curl/curl.h>
+#include <format>
 #include <functional>
+#include <locale>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -54,6 +58,10 @@ public:
     func = {[] {}};
   }
 };
+
+/// Current cache database schema version. Updated when table names and/or
+///    layout are changed.
+static constexpr int db_ver_current{1};
 
 //===-- Private functions -------------------------------------------------===//
 
@@ -107,7 +115,7 @@ static void process_curl_msgs(lib_ctx &ctx) {
     curl_easy_getinfo(msg->easy_handle, CURLINFO_ACTIVESOCKET, &sock);
     const auto [it, emplaced]{ctx.poll_handles.try_emplace(sock)};
     if (emplaced) {
-      if (uv_poll_init_socket(&ctx.loop, &it->second, sock) != 0) {
+      if (uv_poll_init_socket(ctx.loop, &it->second, sock) != 0) {
         conn->handle_connection(CURLE_OUT_OF_MEMORY);
         continue;
       }
@@ -125,13 +133,21 @@ static void process_curl_msgs(lib_ctx &ctx) {
   } while (num_queued);
 }
 
+static void close_cb(uv_handle_t *_Nonnull handle) noexcept {
+  auto &ctx{*reinterpret_cast<lib_ctx *>(uv_handle_get_data(handle))};
+  if (ctx.ref_count.fetch_sub(1, std::memory_order::relaxed) == 1) {
+    delete &ctx;
+  }
+}
+
 /// Libuv event loop async callback.
 [[using gnu: nonnull(1), access(read_write, 1)]]
 static void async_cb(uv_async_t *_Nonnull async) {
   auto &ctx{*reinterpret_cast<lib_ctx *>(
       uv_handle_get_data(reinterpret_cast<const uv_handle_t *>(async)))};
   if (ctx.state.load(std::memory_order::relaxed) == loop_state::stopped) {
-    uv_stop(&ctx.loop);
+    uv_close(reinterpret_cast<uv_handle_t *>(&ctx.curlm_timer), close_cb);
+    uv_close(reinterpret_cast<uv_handle_t *>(&ctx.loop_async), close_cb);
     return;
   }
   const std::scoped_lock lock{ctx.conn_mtx};
@@ -140,7 +156,7 @@ static void async_cb(uv_async_t *_Nonnull async) {
     for (const std::scoped_lock msg_lock{conn.pending_msgs_mtx};
          auto &msg : conn.pending_msgs) {
       if (msg.timer && *msg.state == timer_state::inactive) {
-        if (uv_timer_init(&ctx.loop, msg.timer) == 0) {
+        if (uv_timer_init(ctx.loop, msg.timer) == 0) {
           uv_handle_set_data(reinterpret_cast<uv_handle_t *>(msg.timer),
                              msg.data);
           uv_timer_start(msg.timer, msg.timer_cb, msg.timeout, 0);
@@ -180,7 +196,7 @@ static void async_cb(uv_async_t *_Nonnull async) {
       curl_easy_setopt(conn.curl.get(), CURLOPT_FAILONERROR, 1L);
       curl_easy_setopt(conn.curl.get(), CURLOPT_NOSIGNAL, 1L);
       curl_easy_setopt(conn.curl.get(), CURLOPT_TIMEOUT_MS, req.timeout_ms);
-      curl_easy_setopt(conn.curl.get(), CURLOPT_USERAGENT, TEK_SC_UA);
+      curl_easy_setopt(conn.curl.get(), CURLOPT_USERAGENT, TSC_UA);
     }
     curl_easy_setopt(conn.curl.get(), CURLOPT_URL, conn.url.data());
     if (curl_multi_add_handle(ctx.curlm.get(), conn.curl.get()) != CURLM_OK) {
@@ -272,7 +288,7 @@ static int curlsocket_cb(CURL *, curl_socket_t sock, int what,
   }
   const auto [it, emplaced]{ctx.poll_handles.try_emplace(sock)};
   if (emplaced) {
-    if (uv_poll_init_socket(&ctx.loop, &it->second, sock) != 0) {
+    if (uv_poll_init_socket(ctx.loop, &it->second, sock) != 0) {
       return -1;
     }
     uv_handle_set_data(reinterpret_cast<uv_handle_t *>(&it->second), &ctx);
@@ -294,6 +310,35 @@ static int curlsocket_cb(CURL *, curl_socket_t sock, int what,
   return uv_poll_start(&it->second, events, poll_cb) == 0 ? 0 : -1;
 }
 
+static bool setup_loop(lib_ctx &ctx, tsc_res &res) {
+  ctx.curlm.reset(curl_multi_init());
+  if (!ctx.curlm) {
+    res = tsc_err_basic(TEK_SC_ERRC_curlm_init);
+    return false;
+  }
+  curl_multi_setopt(ctx.curlm.get(), CURLMOPT_SOCKETDATA, &ctx);
+  curl_multi_setopt(ctx.curlm.get(), CURLMOPT_TIMERDATA, &ctx);
+  curl_multi_setopt(ctx.curlm.get(), CURLMOPT_SOCKETFUNCTION, curlsocket_cb);
+  curl_multi_setopt(ctx.curlm.get(), CURLMOPT_TIMERFUNCTION, curltimer_cb);
+  if (uv_async_init(ctx.loop, &ctx.loop_async, async_cb) != 0) {
+    res = tsc_err_basic(TEK_SC_ERRC_uv_async_init);
+    return false;
+  }
+  uv_handle_set_data(reinterpret_cast<uv_handle_t *>(&ctx.loop_async), &ctx);
+  ctx.ref_count.fetch_add(1, std::memory_order::relaxed);
+  scope_exit async_close{[&ctx] {
+    uv_close(reinterpret_cast<uv_handle_t *>(&ctx.loop_async), close_cb);
+  }};
+  if (uv_timer_init(ctx.loop, &ctx.curlm_timer) != 0) {
+    res = tsc_err_basic(TEK_SC_ERRC_uv_async_init);
+    return false;
+  }
+  uv_handle_set_data(reinterpret_cast<uv_handle_t *>(&ctx.curlm_timer), &ctx);
+  ctx.ref_count.fetch_add(1, std::memory_order::relaxed);
+  async_close.release();
+  return true;
+}
+
 /// Initialize libuv event loop and run it.
 ///
 /// @param [in, out] arg
@@ -303,42 +348,25 @@ static void event_loop(void *_Nonnull arg) noexcept {
   uv_thread_setname("tsc event loop");
   auto &ctx{*reinterpret_cast<lib_ctx *>(arg)};
   scope_exit fail{[&ctx] {
-    ctx.state.store(loop_state::error, std::memory_order::relaxed);
+    ctx.state.store(loop_state::error, std::memory_order::release);
     tsci_os_futex_wake(reinterpret_cast<std::atomic_uint32_t *>(&ctx.state));
   }};
-  if (uv_loop_init(&ctx.loop) != 0) {
+  uv_loop_t loop;
+  ctx.loop = &loop;
+  if (uv_loop_init(&loop) != 0) {
+    ctx.init_err = tsc_err_basic(TEK_SC_ERRC_uv_loop_init);
     return;
   }
-  const scope_exit loop_close{[&ctx] {
-    uv_run(&ctx.loop, UV_RUN_NOWAIT);
-    uv_loop_close(&ctx.loop);
+  const scope_exit run_loop{[&loop] {
+    uv_run(&loop, UV_RUN_DEFAULT);
+    uv_loop_close(&loop);
   }};
-  if (uv_async_init(&ctx.loop, &ctx.loop_async, async_cb) != 0) {
+  if (!setup_loop(ctx, ctx.init_err)) {
     return;
   }
-  const scope_exit async_close{[&ctx] {
-    uv_close(reinterpret_cast<uv_handle_t *>(&ctx.loop_async), nullptr);
-  }};
-  uv_handle_set_data(reinterpret_cast<uv_handle_t *>(&ctx.loop_async), &ctx);
-  if (uv_timer_init(&ctx.loop, &ctx.curlm_timer) != 0) {
-    return;
-  }
-  const scope_exit timer_close{[&ctx] {
-    uv_close(reinterpret_cast<uv_handle_t *>(&ctx.curlm_timer), nullptr);
-  }};
-  uv_handle_set_data(reinterpret_cast<uv_handle_t *>(&ctx.curlm_timer), &ctx);
-  ctx.curlm.reset(curl_multi_init());
-  if (!ctx.curlm) {
-    return;
-  }
-  curl_multi_setopt(ctx.curlm.get(), CURLMOPT_SOCKETDATA, &ctx);
-  curl_multi_setopt(ctx.curlm.get(), CURLMOPT_TIMERDATA, &ctx);
-  curl_multi_setopt(ctx.curlm.get(), CURLMOPT_SOCKETFUNCTION, curlsocket_cb);
-  curl_multi_setopt(ctx.curlm.get(), CURLMOPT_TIMERFUNCTION, curltimer_cb);
   fail.release();
   ctx.state.store(loop_state::running, std::memory_order::relaxed);
   tsci_os_futex_wake(reinterpret_cast<std::atomic_uint32_t *>(&ctx.state));
-  uv_run(&ctx.loop, UV_RUN_DEFAULT);
 }
 
 /// Determine Steam's OS type value based on fetched OS version.
@@ -396,20 +424,47 @@ static OsType get_os_type() noexcept {
 
 } // namespace tek::steamclient
 
-//===-- Public functions --------------------------------------------------===//
-
 using namespace tek::steamclient;
 
 extern "C" {
 
-tek_sc_lib_ctx *tek_sc_lib_init(bool, bool) {
+//===-- Internal functions ------------------------------------------------===//
+
+sqlite3 *tsci_lib_get_cache(tsc_lib_ctx *lib) { return lib->cache; }
+
+_Atomic(uint32_t) *tsci_lib_get_cache_ftx(tsc_lib_ctx *lib) {
+  return &lib->cache_ftx;
+}
+
+//===-- Public functions --------------------------------------------------===//
+
+const char *tsc_version(void) { return TSC_VERSION; }
+
+void tsc_lib_destroy(tsc_lib_ctx *lib) {
+  lib->state.store(loop_state::stopped, std::memory_order::relaxed);
+  uv_async_send(&lib->loop_async);
+  if (lib->loop_thread) {
+    uv_thread_join(&lib->loop_thread);
+    delete lib;
+  }
+  curl_global_cleanup();
+}
+
+tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
   // Initialize libcurl and allocate the context
-  if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
+  if (const auto curl_res{curl_global_init(CURL_GLOBAL_DEFAULT)};
+      curl_res != CURLE_OK) {
+    *res = {.type = TEK_SC_ERR_TYPE_curle,
+            .primary = TEK_SC_ERRC_curl_global_init,
+            .auxiliary = static_cast<int>(curl_res),
+            .extra{},
+            .uri{}};
     return nullptr;
   }
   scope_exit curl_cleanup{curl_global_cleanup};
-  std::unique_ptr<tek_sc_lib_ctx> ctx{new (std::nothrow) tek_sc_lib_ctx{}};
+  std::unique_ptr<tsc_lib_ctx> ctx{new (std::nothrow) tsc_lib_ctx{}};
   if (!ctx) {
+    *res = tsc_err_basic(TEK_SC_ERRC_mem_alloc);
     return nullptr;
   }
   const auto curl_info{curl_version_info(CURLVERSION_NOW)};
@@ -419,86 +474,268 @@ tek_sc_lib_ctx *tek_sc_lib_init(bool, bool) {
       break;
     }
   }
-  // Create the event loop thread
-  if (uv_thread_create(&ctx->loop_thread, event_loop, ctx.get()) != 0) {
-    return nullptr;
-  }
-  tsci_os_futex_wait(reinterpret_cast<std::atomic_uint32_t *>(&ctx->state),
-                     static_cast<std::uint32_t>(loop_state::stopped), 3000);
-  if (ctx->state.load(std::memory_order::relaxed) == loop_state::error) {
-    uv_thread_join(&ctx->loop_thread);
-    return nullptr;
-  }
-  scope_exit stop_loop{[ctx{ctx.get()}] {
-    ctx->state.store(loop_state::stopped, std::memory_order::relaxed);
-    uv_async_send(&ctx->loop_async);
-    uv_thread_join(&ctx->loop_thread);
-  }};
-  ctx->os_type = get_os_type();
-  // Get cache file path
-  std::unique_ptr<tek_sc_os_char, decltype(&std::free)> cache_dir{
-      tsci_os_get_cache_dir(), std::free};
-  if (!cache_dir) {
-    return nullptr;
-  }
-  const int cache_dir_len{tsci_os_pstr_strlen(cache_dir.get())};
-  std::string cache_file_path;
-  constexpr std::string_view cache_file_rel_path{
-      TSCI_OS_PATH_SEP_CHAR_STR "tek-steamclient" TSCI_OS_PATH_SEP_CHAR_STR
-                                "cache.sqlite3"};
-  cache_file_path.reserve(cache_dir_len + cache_file_rel_path.length());
-  cache_file_path.resize(cache_dir_len);
-  tsci_os_pstr_to_str(cache_dir.get(), cache_file_path.data());
-  cache_file_path.append(cache_file_rel_path);
-  // Open the database connection
-  sqlite3 *db_ptr;
-  int res{sqlite3_open_v2(cache_file_path.data(), &db_ptr,
-                          SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr)};
-  if (res != SQLITE_OK) {
-    if (db_ptr) {
-      sqlite3_close_v2(db_ptr);
-    }
-    if (res != SQLITE_CANTOPEN) {
-      return nullptr;
-    }
-    // Most likely the parent directory doesn't exist yet, create the cache
-    //    directory and its tek-steamclient subdirectory if they are missing
-    const auto cache_dir_handle{tsci_os_dir_create(cache_dir.get())};
-    if (cache_dir_handle == TSCI_OS_INVALID_HANDLE) {
-      return nullptr;
-    }
-    const auto tsc_subdir_handle{tsci_os_dir_create_at(
-        cache_dir_handle, TEK_SC_OS_STR("tek-steamclient"))};
-    tsci_os_close_handle(cache_dir_handle);
-    if (tsc_subdir_handle == TSCI_OS_INVALID_HANDLE) {
-      return nullptr;
-    }
-    tsci_os_close_handle(tsc_subdir_handle);
-    // Try opening the database connection again
-    if (sqlite3_open_v2(cache_file_path.data(), &db_ptr,
-                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
-                        nullptr) != SQLITE_OK) {
-      if (db_ptr) {
-        sqlite3_close_v2(db_ptr);
+  if (loop) {
+    ctx->loop = reinterpret_cast<uv_loop_t *>(loop);
+    if (!setup_loop(*ctx, *res)) {
+      if (ctx->ref_count.load(std::memory_order::relaxed)) {
+        std::ignore = ctx.release();
       }
       return nullptr;
     }
+  } else {
+    ctx->ref_count.fetch_add(1, std::memory_order::acq_rel);
+    if (uv_thread_create(&ctx->loop_thread, event_loop, ctx.get()) != 0) {
+      *res = tsc_err_basic(TEK_SC_ERRC_uv_thread_create);
+      return nullptr;
+    }
+    tsci_os_futex_wait(reinterpret_cast<std::atomic_uint32_t *>(&ctx->state),
+                       static_cast<std::uint32_t>(loop_state::stopped), 5000);
+    if (ctx->state.load(std::memory_order::acquire) == loop_state::error) {
+      *res = ctx->init_err;
+      uv_thread_join(&ctx->loop_thread);
+      return nullptr;
+    }
   }
-  cache_dir.reset();
-  ctx->cache.reset(db_ptr);
-  const auto db{ctx->cache.get()};
-  if (sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr) != SQLITE_OK) {
+  scope_exit stop_loop{[&ctx] {
+    ctx->state.store(loop_state::stopped, std::memory_order::relaxed);
+    uv_async_send(&ctx->loop_async);
+    if (ctx->loop_thread) {
+      uv_thread_join(&ctx->loop_thread);
+    } else {
+      std::ignore = ctx.release();
+    }
+  }};
+  ctx->os_type = get_os_type();
+  const auto sqlite_err{
+      [res](tek_sc_errc errc, int sres, const std::string &path = {}) {
+        const auto buf{reinterpret_cast<char *>(
+            path.empty() ? nullptr : std::malloc(path.length() + 1))};
+        if (buf) {
+          std::ranges::copy(path.begin(), path.end() + 1, buf);
+        }
+        *res = {.type = TEK_SC_ERR_TYPE_sqlite,
+                .primary = errc,
+                .auxiliary = sres,
+                .extra{},
+                .uri = buf};
+      }};
+  if (cache) {
+    ctx->cache = reinterpret_cast<sqlite3 *>(cache);
+  } else {
+    // Get cache file path
+    const std::unique_ptr<tek_sc_os_char, decltype(&std::free)> cache_dir{
+        tsci_os_get_cache_dir(), std::free};
+    if (!cache_dir) {
+      *res = tsc_err_basic(TEK_SC_ERRC_cache_dir_path);
+      return nullptr;
+    }
+    const int cache_dir_len{tsci_os_pstr_strlen(cache_dir.get())};
+    std::string cache_file_path;
+    constexpr std::string_view cache_file_rel_path{
+        TSCI_OS_PATH_SEP_CHAR_STR "tek-steamclient" TSCI_OS_PATH_SEP_CHAR_STR
+                                  "cache.sqlite3"};
+    cache_file_path.reserve(cache_dir_len + cache_file_rel_path.length());
+    cache_file_path.resize(cache_dir_len);
+    tsci_os_pstr_to_str(cache_dir.get(), cache_file_path.data());
+    cache_file_path.append(cache_file_rel_path);
+    // Open the database connection
+    auto &db{ctx->cache};
+    if (const int sres{sqlite3_open_v2(
+            cache_file_path.data(), &db,
+            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr)};
+        sres != SQLITE_OK) {
+      if (db) {
+        sqlite3_close_v2(db);
+      }
+      if (sres != SQLITE_CANTOPEN) {
+        sqlite_err(TEK_SC_ERRC_cache_db_open, sres, cache_file_path);
+        return nullptr;
+      }
+      // Most likely the parent directory doesn't exist yet, create the cache
+      //    directory and its tek-steamclient subdirectory if they are missing
+      const auto cache_dir_handle{tsci_os_dir_create(cache_dir.get())};
+      if (cache_dir_handle == TSCI_OS_INVALID_HANDLE) {
+        const auto errc{tsci_os_get_last_error()};
+        const auto buf{reinterpret_cast<char *>(
+            std::malloc(tsci_os_pstr_strlen(cache_dir.get()) + 1))};
+        if (buf) {
+          buf[tsci_os_pstr_to_str(cache_dir.get(), buf)] = '\0';
+        }
+        *res = {.type = TEK_SC_ERR_TYPE_os,
+                .primary = TEK_SC_ERRC_cache_dir_open,
+                .auxiliary = static_cast<int>(errc),
+                .extra = TEK_SC_ERR_IO_TYPE_open,
+                .uri = buf};
+        return nullptr;
+      }
+      const auto tsc_subdir_handle{tsci_os_dir_create_at(
+          cache_dir_handle, TEK_SC_OS_STR("tek-steamclient"))};
+      tsci_os_close_handle(cache_dir_handle);
+      if (tsc_subdir_handle == TSCI_OS_INVALID_HANDLE) {
+        const auto errc{tsci_os_get_last_error()};
+        const auto buf{reinterpret_cast<char *>(
+            std::malloc(tsci_os_pstr_strlen(cache_dir.get()) +
+                        sizeof TSCI_OS_PATH_SEP_CHAR_STR "tek-steamclient"))};
+        if (buf) {
+          std::ranges::copy(TSCI_OS_PATH_SEP_CHAR_STR "tek-steamclient",
+                            &buf[tsci_os_pstr_to_str(cache_dir.get(), buf)]);
+        }
+        *res = {.type = TEK_SC_ERR_TYPE_os,
+                .primary = TEK_SC_ERRC_cache_dir_open,
+                .auxiliary = static_cast<int>(errc),
+                .extra = TEK_SC_ERR_IO_TYPE_open,
+                .uri = buf};
+        return nullptr;
+      }
+      tsci_os_close_handle(tsc_subdir_handle);
+      // Try opening the database connection again
+      if (const int sres{sqlite3_open_v2(
+              cache_file_path.data(), &db,
+              SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr)};
+          sres != SQLITE_OK) {
+        if (db) {
+          sqlite3_close_v2(db);
+        }
+        sqlite_err(TEK_SC_ERRC_cache_db_open, sres, cache_file_path);
+        return nullptr;
+      }
+    }
+    ctx->cache_storage.reset(db);
+  } // if (cache) else
+  const auto db{ctx->cache};
+  if (const int sres{sqlite3_exec(db, "PRAGMA foreign_keys = ON", nullptr,
+                                  nullptr, nullptr)};
+      sres != SQLITE_OK) {
+    sqlite_err(TEK_SC_ERRC_cache_db_open, sres);
     return nullptr;
   }
+  int db_ver;
   sqlite3_stmt *stmt_ptr;
+  std::string_view query{"PRAGMA user_version"};
+  if (int sres{sqlite3_prepare_v2(db, query.data(), query.length() + 1,
+                                  &stmt_ptr, nullptr)};
+      sres == SQLITE_OK) {
+    const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
+        stmt_ptr, sqlite3_finalize};
+    switch (sres = sqlite3_step(stmt.get())) {
+    case SQLITE_ROW:
+      db_ver = sqlite3_column_int(stmt.get(), 0);
+      break;
+    case SQLITE_DONE:
+      db_ver = 0;
+      break;
+    default:
+      sqlite_err(TEK_SC_ERRC_cache_ver_query, sres);
+      return nullptr;
+    }
+  } else {
+    sqlite_err(TEK_SC_ERRC_cache_ver_query, sres);
+    return nullptr;
+  }
+  if (db_ver != db_ver_current) {
+    if (const int sres{sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr)};
+        sres != SQLITE_OK) {
+      sqlite_err(TEK_SC_ERRC_cache_trans_begin, sres);
+      return nullptr;
+    }
+    scope_exit commit{
+        [db] { sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr); }};
+    // Fetch the names of all tables, then drop them and create new ones
+    std::vector<std::string> tables;
+    query = "SELECT tbl_name FROM sqlite_schema WHERE type = 'table'";
+    if (int sres{sqlite3_prepare_v2(db, query.data(), query.length() + 1,
+                                    &stmt_ptr, nullptr)};
+        sres == SQLITE_OK) {
+      const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
+          stmt_ptr, sqlite3_finalize};
+      for (sres = sqlite3_step(stmt.get()); sres == SQLITE_ROW;
+           sres = sqlite3_step(stmt.get())) {
+        tables.emplace_back(std::string{
+            reinterpret_cast<const char *>(sqlite3_column_text(stmt.get(), 0)),
+            static_cast<std::size_t>(sqlite3_column_bytes(stmt.get(), 0))});
+      }
+    } else {
+      sqlite_err(TEK_SC_ERRC_cache_db_tbl_names, sres);
+      return nullptr;
+    }
+    for (std::array<char, 128> query; const auto &table : tables) {
+      *std::format_to_n(query.data(), query.size() - 1, std::locale::classic(),
+                        "DROP TABLE {}", table)
+           .out = '\0';
+      if (const int sres{
+              sqlite3_exec(db, query.data(), nullptr, nullptr, nullptr)};
+          sres != SQLITE_OK) {
+        sqlite_err(TEK_SC_ERRC_cache_db_tbl_drop, sres);
+        return nullptr;
+      }
+    }
+    if (const int sres{sqlite3_exec(
+            db,
+            "CREATE TABLE dk (depot_id INTEGER PRIMARY KEY, key BLOB NOT NULL)",
+            nullptr, nullptr, nullptr)};
+        sres != SQLITE_OK) {
+      sqlite_err(TEK_SC_ERRC_cache_db_tbl_create, sres);
+      return nullptr;
+    }
+    if (const int sres{sqlite3_exec(db,
+                                    "CREATE TABLE pat (app_id INTEGER PRIMARY "
+                                    "KEY, token INTEGER NOT NULL)",
+                                    nullptr, nullptr, nullptr)};
+        sres != SQLITE_OK) {
+      sqlite_err(TEK_SC_ERRC_cache_db_tbl_create, sres);
+      return nullptr;
+    }
+    if (const int sres{sqlite3_exec(db,
+                                    "CREATE TABLE cm_srvs (hostname TEXT, port "
+                                    "INTEGER, PRIMARY KEY (hostname, port))",
+                                    nullptr, nullptr, nullptr)};
+        sres != SQLITE_OK) {
+      sqlite_err(TEK_SC_ERRC_cache_db_tbl_create, sres);
+      return nullptr;
+    }
+#ifdef TSCB_S3C
+    if (const int sres{
+            sqlite3_exec(db,
+                         "CREATE TABLE s3_srvs (id INTEGER PRIMARY KEY, url "
+                         "TEXT UNIQUE NOT NULL, timestamp INTEGER)",
+                         nullptr, nullptr, nullptr)};
+        sres != SQLITE_OK) {
+      sqlite_err(TEK_SC_ERRC_cache_db_tbl_create, sres);
+      return nullptr;
+    }
+    if (const int sres{sqlite3_exec(
+            db,
+            "CREATE TABLE s3_entries (app_id INTEGER, depot_id INTEGER, srv_id "
+            "INTEGER, PRIMARY KEY (app_id, depot_id, srv_id), FOREIGN KEY "
+            "(srv_id) REFERENCES s3_srvs(id) ON DELETE CASCADE)",
+            nullptr, nullptr, nullptr)};
+        sres != SQLITE_OK) {
+      sqlite_err(TEK_SC_ERRC_cache_db_tbl_create, sres);
+      return nullptr;
+    }
+#endif // def TSCB_S3C
+    std::array<char, 32> ver_query;
+    *std::format_to_n(ver_query.data(), ver_query.size() - 1, std::locale::classic(), "PRAGMA user_version = {}", db_ver_current).out = '\0';
+    if (const int sres{sqlite3_exec(db, ver_query.data(), nullptr, nullptr, nullptr)};
+        sres != SQLITE_OK) {
+      sqlite_err(TEK_SC_ERRC_cache_ver_write, sres);
+      return nullptr;
+    }
+    commit.release();
+    if (const int sres{sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr)};
+        sres != SQLITE_OK) {
+      sqlite_err(TEK_SC_ERRC_cache_trans_commit, sres);
+      return nullptr;
+    }
+  }
   // Get CM server list
-  std::string_view query{"SELECT hostname, port FROM cm_servers"};
+  query = "SELECT hostname, port FROM cm_srvs";
   if (sqlite3_prepare_v2(db, query.data(), query.length() + 1, &stmt_ptr,
                          nullptr) == SQLITE_OK) {
     const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
         stmt_ptr, sqlite3_finalize};
-    for (int res{sqlite3_step(stmt.get())}; res == SQLITE_ROW;
-         res = sqlite3_step(stmt.get())) {
+    for (int sres{sqlite3_step(stmt.get())}; sres == SQLITE_ROW;
+         sres = sqlite3_step(stmt.get())) {
       ctx->cm_servers.emplace_back(
           std::string{
               reinterpret_cast<const char *>(
@@ -509,303 +746,9 @@ tek_sc_lib_ctx *tek_sc_lib_init(bool, bool) {
     ctx->cm_servers.shrink_to_fit();
     ctx->cm_servers_iter = ctx->cm_servers.cbegin();
   }
-  // Create depot_keys table if it doesn't exist
-  if (sqlite3_exec(db,
-                   "CREATE TABLE IF NOT EXISTS depot_keys (depot_id INTEGER "
-                   "PRIMARY KEY UNIQUE, key BLOB)",
-                   nullptr, nullptr, nullptr) != SQLITE_OK) {
-    return nullptr;
-  }
-  // Create pics_access_tokens table if it doesn't exist
-  if (sqlite3_exec(db,
-                   "CREATE TABLE IF NOT EXISTS pics_access_tokens (app_id "
-                   "INTEGER PRIMARY KEY UNIQUE, token INTEGER)",
-                   nullptr, nullptr, nullptr) != SQLITE_OK) {
-    return nullptr;
-  }
-#ifdef TEK_SCB_S3C
-  // Get tek-s3 servers
-  query = "SELECT url, timestamp FROM s3_servers ORDER BY rowid";
-  if (sqlite3_prepare_v2(db, query.data(), query.length() + 1, &stmt_ptr,
-                         nullptr) == SQLITE_OK) {
-    const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
-        stmt_ptr, sqlite3_finalize};
-    for (int res{sqlite3_step(stmt.get())}; res == SQLITE_ROW;
-         res = sqlite3_step(stmt.get())) {
-      std::string url{
-          reinterpret_cast<const char *>(sqlite3_column_text(stmt.get(), 0)),
-          static_cast<std::size_t>(sqlite3_column_bytes(stmt.get(), 0))};
-      const auto timestamp{sqlite3_column_int64(stmt.get(), 1)};
-      if (timestamp == -2) {
-        ctx->s3u_servers.emplace_back(std::move(url));
-      } else {
-        ctx->s3_servers.emplace_back(std::move(url),
-                                     static_cast<std::time_t>(timestamp));
-      }
-    }
-  }
-  ctx->s3u_servers_it = ctx->s3u_servers.cbegin();
-  // Get tek-s3 cache
-  query = "SELECT app_id, depot_id, srv_index FROM s3_cache";
-  if (sqlite3_prepare_v2(db, query.data(), query.length() + 1, &stmt_ptr,
-                         nullptr) == SQLITE_OK) {
-    const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
-        stmt_ptr, sqlite3_finalize};
-    for (int res{sqlite3_step(stmt.get())}; res == SQLITE_ROW;
-         res = sqlite3_step(stmt.get())) {
-      const auto idx{sqlite3_column_int64(stmt.get(), 2)};
-      if (idx < 0 || static_cast<std::size_t>(idx) >= ctx->s3_servers.size()) {
-        continue;
-      }
-      ctx->s3_cache[static_cast<std::uint32_t>(sqlite3_column_int(
-          stmt.get(),
-          0))][static_cast<std::uint32_t>(sqlite3_column_int(stmt.get(), 1))]
-          .servers.emplace_back(&ctx->s3_servers[idx]);
-    }
-  }
-  for (auto &app : ctx->s3_cache | std::views::values) {
-    for (auto &depot : app | std::views::values) {
-      depot.it = depot.servers.cbegin();
-    }
-  }
-#endif // def TEK_SCB_S3C
-  sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr);
   stop_loop.release();
   curl_cleanup.release();
   return ctx.release();
-}
-
-void tek_sc_lib_cleanup(tek_sc_lib_ctx *ctx) {
-  ctx->state.store(loop_state::stopped, std::memory_order::relaxed);
-  uv_async_send(&ctx->loop_async);
-  uv_thread_join(&ctx->loop_thread);
-  const auto dirty_flags{static_cast<dirty_flag>(
-      ctx->dirty_flags.load(std::memory_order::relaxed))};
-  if (dirty_flags != dirty_flag::none) {
-    const auto db{ctx->cache.get()};
-    if (sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr) != SQLITE_OK) {
-      goto skip_file_cache;
-    }
-    sqlite3_stmt *stmt_ptr;
-    if ((dirty_flags & dirty_flag::cm_servers) &&
-        sqlite3_exec(db,
-                     "CREATE TABLE IF NOT EXISTS cm_servers (hostname TEXT NOT "
-                     "NULL, port INTEGER, UNIQUE(hostname, port))",
-                     nullptr, nullptr, nullptr) == SQLITE_OK &&
-        sqlite3_exec(db, "DELETE FROM cm_servers", nullptr, nullptr, nullptr) ==
-            SQLITE_OK) {
-      // Write CM server list
-      constexpr std::string_view query{
-          "INSERT INTO cm_servers (hostname, port) VALUES (?, ?)"};
-      if (sqlite3_prepare_v2(db, query.data(), query.length() + 1, &stmt_ptr,
-                             nullptr) == SQLITE_OK) {
-        for (const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>
-                 stmt{stmt_ptr, sqlite3_finalize};
-             const auto &server : ctx->cm_servers) {
-          if (sqlite3_bind_text(stmt.get(), 1, server.hostname.data(),
-                                server.hostname.length(),
-                                SQLITE_STATIC) != SQLITE_OK) {
-            break;
-          }
-          if (sqlite3_bind_int(stmt.get(), 2, server.port) != SQLITE_OK) {
-            break;
-          }
-          const int res{sqlite3_step(stmt.get())};
-          if (res != SQLITE_DONE && res != SQLITE_CONSTRAINT) {
-            break;
-          }
-          sqlite3_reset(stmt.get());
-          sqlite3_clear_bindings(stmt.get());
-        }
-      }
-    }
-#ifdef TEK_SCB_S3C
-    if ((dirty_flags & dirty_flag::s3) &&
-        sqlite3_exec(db,
-                     "CREATE TABLE IF NOT EXISTS s3_servers (url TEXT UNIQUE, "
-                     "timestamp INTEGER)",
-                     nullptr, nullptr, nullptr) == SQLITE_OK &&
-        sqlite3_exec(
-            db,
-            "CREATE TABLE IF NOT EXISTS s3_cache (app_id INTEGER, "
-            "depot_id INTEGER, srv_index INTEGER, UNIQUE(depot_id, srv_index))",
-            nullptr, nullptr, nullptr) == SQLITE_OK) {
-      sqlite3_exec(db, "DELETE FROM s3_servers", nullptr, nullptr, nullptr);
-      sqlite3_exec(db, "DELETE FROM s3_cache", nullptr, nullptr, nullptr);
-      // Write tek-s3 servers and cache
-      std::string_view query{
-          "INSERT INTO s3_servers (url, timestamp) VALUES (?, ?)"};
-      if (sqlite3_prepare_v2(db, query.data(), query.length() + 1, &stmt_ptr,
-                             nullptr) == SQLITE_OK) {
-        const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>
-            srv_stmt{stmt_ptr, sqlite3_finalize};
-        for (const auto &server : ctx->s3u_servers) {
-          if (sqlite3_bind_text(srv_stmt.get(), 1, server.data(),
-                                server.length(), SQLITE_STATIC) != SQLITE_OK) {
-            break;
-          }
-          if (sqlite3_bind_int64(srv_stmt.get(), 2, -2) != SQLITE_OK) {
-            break;
-          }
-          const int res{sqlite3_step(srv_stmt.get())};
-          if (res != SQLITE_DONE && res != SQLITE_CONSTRAINT) {
-            break;
-          }
-          sqlite3_reset(srv_stmt.get());
-          sqlite3_clear_bindings(srv_stmt.get());
-        }
-        for (const auto &server : ctx->s3_servers) {
-          if (sqlite3_bind_text(srv_stmt.get(), 1, server.url.data(),
-                                server.url.length(),
-                                SQLITE_STATIC) != SQLITE_OK) {
-            break;
-          }
-          if (sqlite3_bind_int64(
-                  srv_stmt.get(), 2,
-                  static_cast<sqlite3_int64>(server.timestamp)) != SQLITE_OK) {
-            break;
-          }
-          const int res{sqlite3_step(srv_stmt.get())};
-          if (res != SQLITE_DONE && res != SQLITE_CONSTRAINT) {
-            break;
-          }
-          if (res == SQLITE_DONE) {
-            const auto row_index{sqlite3_last_insert_rowid(db) - 1};
-            query = "INSERT INTO s3_cache (app_id, depot_id, srv_index) VALUES "
-                    "(?, ?, ?)";
-            if (sqlite3_prepare_v2(db, query.data(), query.length() + 1,
-                                   &stmt_ptr, nullptr) == SQLITE_OK) {
-              for (const std::unique_ptr<sqlite3_stmt,
-                                         decltype(&sqlite3_finalize)>
-                       cache_stmt{stmt_ptr, sqlite3_finalize};
-                   const auto &[app_id, depots] : ctx->s3_cache) {
-                for (const auto &[depot_id, srvs] : depots) {
-                  if (!std::ranges::contains(srvs.servers, &server)) {
-                    continue;
-                  }
-                  if (sqlite3_bind_int(cache_stmt.get(), 1,
-                                       static_cast<int>(app_id)) != SQLITE_OK) {
-                    break;
-                  }
-                  if (sqlite3_bind_int(cache_stmt.get(), 2,
-                                       static_cast<int>(depot_id)) !=
-                      SQLITE_OK) {
-                    break;
-                  }
-                  if (sqlite3_bind_int64(cache_stmt.get(), 3, row_index) !=
-                      SQLITE_OK) {
-                    break;
-                  }
-                  const int res{sqlite3_step(cache_stmt.get())};
-                  if (res != SQLITE_DONE && res != SQLITE_CONSTRAINT) {
-                    break;
-                  }
-                  sqlite3_reset(cache_stmt.get());
-                  sqlite3_clear_bindings(cache_stmt.get());
-                }
-              }
-            }
-          } // if (res == SQLITE_DONE)
-          sqlite3_reset(srv_stmt.get());
-          sqlite3_clear_bindings(srv_stmt.get());
-        } // for (const auto &server : ctx->s3_servers)
-      } // srv_stmt scope
-    } // Writing s3_servers and s3_cache scope
-#endif // TEK_SCB_S3C
-    sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr);
-  } // if (ctx->use_file_cache && dirty_flags != dirty_flag::none)
-skip_file_cache:
-  curl_global_cleanup();
-  delete ctx;
-}
-
-const char *tek_sc_version(void) { return TEK_SC_VERSION; }
-
-void tek_sc_lib_add_depot_key(tek_sc_lib_ctx *lib_ctx, uint32_t depot_id,
-                              const tek_sc_aes256_key key) {
-  constexpr std::string_view query{
-      "INSERT INTO depot_keys (depot_id, key) VALUES (?, ?)"};
-  sqlite3_stmt *stmt_ptr;
-  if (sqlite3_prepare_v2(lib_ctx->cache.get(), query.data(), query.length() + 1,
-                         &stmt_ptr, nullptr) != SQLITE_OK) {
-    return;
-  }
-  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
-      stmt_ptr, sqlite3_finalize};
-  if (sqlite3_bind_int(stmt.get(), 1, static_cast<int>(depot_id)) !=
-      SQLITE_OK) {
-    return;
-  }
-  if (sqlite3_bind_blob(stmt.get(), 2, key, sizeof(tek_sc_aes256_key),
-                        SQLITE_STATIC) != SQLITE_OK) {
-    return;
-  }
-  sqlite3_step(stmt.get());
-}
-
-bool tek_sc_lib_get_depot_key(tek_sc_lib_ctx *lib_ctx, uint32_t depot_id,
-                              tek_sc_aes256_key key) {
-  constexpr std::string_view query{
-      "SELECT key FROM depot_keys WHERE depot_id = ?"};
-  sqlite3_stmt *stmt_ptr;
-  if (sqlite3_prepare_v2(lib_ctx->cache.get(), query.data(), query.length() + 1,
-                         &stmt_ptr, nullptr) != SQLITE_OK) {
-    return false;
-  }
-  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
-      stmt_ptr, sqlite3_finalize};
-  if (sqlite3_bind_int(stmt.get(), 1, static_cast<int>(depot_id)) !=
-      SQLITE_OK) {
-    return false;
-  }
-  if (sqlite3_step(stmt.get()) != SQLITE_ROW) {
-    return false;
-  }
-  std::memcpy(key, sqlite3_column_blob(stmt.get(), 0),
-              sizeof(tek_sc_aes256_key));
-  return true;
-}
-
-void tek_sc_lib_add_pics_at(tek_sc_lib_ctx *lib_ctx, uint32_t app_id,
-                            uint64_t token) {
-  constexpr std::string_view query{
-      "INSERT INTO pics_access_tokens (app_id, token) VALUES (?, ?)"};
-  sqlite3_stmt *stmt_ptr;
-  if (sqlite3_prepare_v2(lib_ctx->cache.get(), query.data(), query.length() + 1,
-                         &stmt_ptr, nullptr) != SQLITE_OK) {
-    return;
-  }
-  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
-      stmt_ptr, sqlite3_finalize};
-  if (sqlite3_bind_int(stmt.get(), 1, static_cast<int>(app_id)) != SQLITE_OK) {
-    return;
-  }
-  if (sqlite3_bind_int64(stmt.get(), 2, static_cast<sqlite3_int64>(token)) !=
-      SQLITE_OK) {
-    return;
-  }
-  sqlite3_step(stmt.get());
-}
-
-bool tek_sc_lib_get_pics_at(tek_sc_lib_ctx *lib_ctx, uint32_t app_id,
-                            uint64_t *token) {
-  constexpr std::string_view query{
-      "SELECT token FROM pics_access_tokens WHERE app_id = ?"};
-  sqlite3_stmt *stmt_ptr;
-  if (sqlite3_prepare_v2(lib_ctx->cache.get(), query.data(), query.length() + 1,
-                         &stmt_ptr, nullptr) != SQLITE_OK) {
-    return false;
-  }
-  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
-      stmt_ptr, sqlite3_finalize};
-  if (sqlite3_bind_int(stmt.get(), 1, static_cast<int>(app_id)) != SQLITE_OK) {
-    return false;
-  }
-  if (sqlite3_step(stmt.get()) != SQLITE_ROW) {
-    return false;
-  }
-  *token = static_cast<std::uint64_t>(sqlite3_column_int64(stmt.get(), 0));
-  return true;
 }
 
 } // extern "C"

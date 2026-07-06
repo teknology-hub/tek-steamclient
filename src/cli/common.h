@@ -16,16 +16,16 @@
 #pragma once
 
 #include "config.h"
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
 #include "tek-steamclient/am.h"
-#endif // def TEK_SCB_AM
+#endif // def TSCB_AM
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
 
 #include <stdatomic.h>
 #include <stdint.h>
-#ifdef TEK_SCB_GETTEXT
+#ifdef TSCB_GETTEXT
 #include <libintl.h>
 
 [[gnu::returns_nonnull, gnu::nonnull(1), gnu::access(read_only, 1),
@@ -34,32 +34,32 @@
   return dgettext("tek-steamclient", msg);
 }
 
-#else // def TEK_SCB_GETTEXT
+#else // def TSCB_GETTEXT
 
 #define tsc_gettext(msg) msg
 
-#endif // def TEK_SCB_GETTEXT else
+#endif // def TSCB_GETTEXT else
 
 /// Global tek-sc-cli context.
 typedef struct tscl_ctx tscl_ctx;
 /// @copydoc tscl_ctx
 struct tscl_ctx {
   /// Pointer to the tek-steamclient library context.
-  tek_sc_lib_ctx *_Nonnull lib_ctx;
-#ifdef TEK_SCB_AM
+  tsc_lib_ctx *_Nonnull lib_ctx;
+#ifdef TSCB_AM
   /// Pointer to the application manager instance.
   tek_sc_am *_Nonnull am;
   /// Path to the current application manager directory, as a heap-allocated
   ///    null-terminated string.
   tek_sc_os_char *_Nullable am_path;
-#endif // def TEK_SCB_AM
+#endif // def TSCB_AM
   /// Value indicating whether the program is terminating.
   _Atomic(uint32_t) terminating;
   /// Value indicating whether the program is running in interactive mode.
   bool interactive;
 };
 
-#ifdef TEK_SCB_CLI_DUMP
+#ifdef TSCB_CLI_DUMP
 /// tek-steamclient content file types for dumping.
 enum tscl_dump_type {
   /// Depot manifest.
@@ -73,9 +73,9 @@ enum tscl_dump_type {
 };
 /// @copydoc tscl_dump_type
 typedef enum tscl_dump_type tscl_dump_type;
-#endif // def TEK_SCB_CLI_DUMP
+#endif // def TSCB_CLI_DUMP
 
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
 /// tek-s3 authentication types.
 enum tscl_s3_auth_type {
   /// Credentials-based authentication.
@@ -85,7 +85,7 @@ enum tscl_s3_auth_type {
 };
 /// @copydoc tscl_s3_auth_type
 typedef enum tscl_s3_auth_type tscl_s3_auth_type;
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
 
 /// Command types.
 enum tscl_cmd_type {
@@ -93,7 +93,7 @@ enum tscl_cmd_type {
   TSCL_CMD_TYPE_help,
   /// Exit the program.
   TSCL_CMD_TYPE_exit,
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
   /// Initialize application manager at specified directory.
   TSCL_CMD_TYPE_am_init,
   /// Destroy current application manager instance.
@@ -112,16 +112,16 @@ enum tscl_cmd_type {
   TSCL_CMD_TYPE_am_run_job,
   /// Cancel an application manager job.
   TSCL_CMD_TYPE_am_cancel_job,
-#ifdef TEK_SCB_CLI_DUMP
+#ifdef TSCB_CLI_DUMP
   /// Dump specified tek-steamclient content file into a human-readable text
   ///    file at current working directory.
   TSCL_CMD_TYPE_am_dump,
-#endif // def TEK_SCB_CLI_DUMP
-#endif // def TEK_SCB_AM
-#ifdef TEK_SCB_S3C
+#endif // def TSCB_CLI_DUMP
+#endif // def TSCB_AM
+#ifdef TSCB_S3C
   /// Synchronize manifest of tek-s3 server at specified URL.
   TSCL_CMD_TYPE_s3c_sync_manifest,
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
 };
 /// @copydoc tscl_cmd_type
 typedef enum tscl_cmd_type tscl_cmd_type;
@@ -147,7 +147,7 @@ struct tscl_command {
   union {
     /// So the union is not empty if none of build options are set.
     int unused;
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
     /// "am init" command arguments.
     struct {
       /// Path to the directory to initialize application manager at, as a
@@ -164,7 +164,7 @@ struct tscl_command {
     /// "am create-job" command arguments.
     struct {
       /// ID of the item to create a job for.
-      tek_sc_item_id item_id;
+      tsc_item_id item_id;
       /// ID of the manifest to update to/verify against.
       uint64_t manifest_id;
       /// Value indicating whether file verification will still be performed
@@ -174,34 +174,34 @@ struct tscl_command {
     /// "am run-job" command arguments.
     struct {
       /// ID of the item to run/resume job for.
-      tek_sc_item_id item_id;
+      tsc_item_id item_id;
     } am_run_job;
     /// "am cancel-job" command arguments.
     struct {
       /// ID of the item to cancel job for.
-      tek_sc_item_id item_id;
+      tsc_item_id item_id;
     } am_cancel_job;
-#ifdef TEK_SCB_CLI_DUMP
+#ifdef TSCB_CLI_DUMP
     /// "am dump" command arguments.
     struct {
       /// Type of the file to dump.
       tscl_dump_type type;
       /// ID of the item to dump the file for.
-      tek_sc_item_id item_id;
+      tsc_item_id item_id;
       /// If @ref type is @ref TSCL_DUMP_TYPE_manifest, ID of the manifest to
       ///    dump.
       uint64_t manifest_id;
     } am_dump;
-#endif // def TEK_SCB_CLI_DUMP
-#endif // def TEK_SCB_AM
-#ifdef TEK_SCB_S3C
+#endif // def TSCB_CLI_DUMP
+#endif // def TSCB_AM
+#ifdef TSCB_S3C
     /// "s3c sync-manifest" command arguments.
     struct {
       /// URL of the tek-s3 server to synchronize manifest for. Must be freed
       ///    with `free` after use.
       const char *_Nonnull url;
     } s3c_sync_manifest;
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
   }; // union
 };
 

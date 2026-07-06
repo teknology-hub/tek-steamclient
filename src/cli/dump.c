@@ -207,7 +207,7 @@ static const char *_Nonnull tscl_get_dd_status_str(
 ///    Address of variable that receives the manifest on success.
 /// @return Value indicating whether the operation succeeded.
 [[gnu::nonnull(1, 3), gnu::access(read_only, 1), gnu::access(read_write, 3)]]
-static bool tscl_load_manifest(const tek_sc_item_id *_Nonnull item_id,
+static bool tscl_load_manifest(const tsc_item_id *_Nonnull item_id,
                                uint64_t manifest_id,
                                tek_sc_depot_manifest *_Nonnull manifest) {
   tek_sc_os_char file_path[66];
@@ -310,7 +310,7 @@ static bool tscl_load_manifest(const tek_sc_item_id *_Nonnull item_id,
 [[gnu::nonnull(1, 2, 3, 4), gnu::access(read_only, 1),
   gnu::access(read_only, 2), gnu::access(read_only, 3),
   gnu::access(write_only, 4)]]
-static bool tscl_load_patch(const tek_sc_item_id *_Nonnull item_id,
+static bool tscl_load_patch(const tsc_item_id *_Nonnull item_id,
                             const tek_sc_depot_manifest *_Nonnull src_man,
                             const tek_sc_depot_manifest *_Nonnull tgt_man,
                             tek_sc_depot_patch *_Nonnull patch) {
@@ -386,7 +386,7 @@ static bool tscl_load_patch(const tek_sc_item_id *_Nonnull item_id,
 /// @return Value indicating whether the operation succeeded.
 [[gnu::nonnull(1, 2, 3), gnu::access(read_only, 1), gnu::access(read_only, 2),
   gnu::access(write_only, 3)]]
-static bool tscl_load_vcache(const tek_sc_item_id *_Nonnull item_id,
+static bool tscl_load_vcache(const tsc_item_id *_Nonnull item_id,
                              const tek_sc_depot_manifest *_Nonnull manifest,
                              tek_sc_verification_cache *_Nonnull vcache) {
   tek_sc_os_char file_path[47];
@@ -464,7 +464,7 @@ static bool tscl_load_vcache(const tek_sc_item_id *_Nonnull item_id,
 [[gnu::nonnull(1, 3, 5), gnu::access(read_only, 1), gnu::access(read_only, 2),
   gnu::access(read_only, 3), gnu::access(read_only, 4),
   gnu::access(read_write, 5)]]
-static bool tscl_load_delta(const tek_sc_item_id *_Nonnull item_id,
+static bool tscl_load_delta(const tsc_item_id *_Nonnull item_id,
                             const tek_sc_depot_manifest *_Nullable src_man,
                             const tek_sc_depot_manifest *_Nonnull tgt_man,
                             const tek_sc_depot_patch *_Nullable patch,
@@ -1077,7 +1077,7 @@ static void tscl_dump_delta_dir(const tek_sc_dd_dir *_Nonnull dir,
 
 //===-- Internal functions ------------------------------------------------===//
 
-bool tscl_dump_manifest(const tek_sc_item_id *item_id, uint64_t manifest_id) {
+bool tscl_dump_manifest(const tsc_item_id *item_id, uint64_t manifest_id) {
   tek_sc_depot_manifest manifest = {};
   if (!tscl_load_manifest(item_id, manifest_id, &manifest)) {
     return false;
@@ -1129,7 +1129,7 @@ bool tscl_dump_manifest(const tek_sc_item_id *item_id, uint64_t manifest_id) {
   return true;
 }
 
-bool tscl_dump_patch(const tek_sc_item_id *item_id) {
+bool tscl_dump_patch(const tsc_item_id *item_id) {
   char item_id_str[43];
   snprintf(item_id_str, sizeof item_id_str,
            item_id->ws_item_id ? "%" PRIu32 "-%" PRIu32 "-%" PRIu64
@@ -1234,7 +1234,7 @@ cleanup_source_manifest:
   return false;
 }
 
-bool tscl_dump_vcache(const tek_sc_item_id *item_id) {
+bool tscl_dump_vcache(const tsc_item_id *item_id) {
   char item_id_str[43];
   snprintf(item_id_str, sizeof item_id_str,
            item_id->ws_item_id ? "%" PRIu32 "-%" PRIu32 "-%" PRIu64
@@ -1306,7 +1306,7 @@ bool tscl_dump_vcache(const tek_sc_item_id *item_id) {
   return false;
 }
 
-bool tscl_dump_delta(const tek_sc_item_id *item_id) {
+bool tscl_dump_delta(const tsc_item_id *item_id) {
   char item_id_str[43];
   snprintf(item_id_str, sizeof item_id_str,
            item_id->ws_item_id ? "%" PRIu32 "-%" PRIu32 "-%" PRIu64

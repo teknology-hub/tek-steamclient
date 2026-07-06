@@ -64,7 +64,7 @@ static inline tek_sc_err tscp_am_io_err(const tek_sc_os_char *_Nonnull path,
 //===-- Internal function -------------------------------------------------===//
 
 tek_sc_err tsci_am_clean_job_dir(tek_sc_os_handle data_dir_handle,
-                                 const tek_sc_item_id *item_id) {
+                                 const tsc_item_id *item_id) {
   tek_sc_os_char dir_path[40];
   if (item_id->ws_item_id) {
     TSCI_OS_SNPRINTF(dir_path, sizeof dir_path / sizeof *dir_path,
@@ -115,7 +115,7 @@ close_dir_handle:
 
 //===-- Public functions --------------------------------------------------===//
 
-tek_sc_am *tek_sc_am_create(tek_sc_lib_ctx *lib_ctx, const tek_sc_os_char *dir,
+tek_sc_am *tek_sc_am_create(tsc_lib_ctx *lib_ctx, const tek_sc_os_char *dir,
                             tek_sc_err *err) {
   tek_sc_am *am = malloc(sizeof *am);
   if (!am) {
@@ -332,7 +332,7 @@ tek_sc_err tek_sc_am_set_ws_dir(tek_sc_am *am, const tek_sc_os_char *ws_dir) {
 }
 
 tek_sc_am_item_desc *tek_sc_am_get_item_desc(tek_sc_am *am,
-                                             const tek_sc_item_id *item_id) {
+                                             const tsc_item_id *item_id) {
   if (!item_id) {
     return &am->item_descs->desc;
   }

@@ -17,37 +17,37 @@
 #include "config.h"
 #include "os.h"
 #include "tek-steamclient/base.h"
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
 #include "tek-steamclient/am.h"
-#ifdef TEK_SCB_CLI_DUMP
+#ifdef TSCB_CLI_DUMP
 #include "dump.h"
-#endif // def TEK_SCB_CLI_DUMP
-#endif // def TEK_SCB_AM
+#endif // def TSCB_CLI_DUMP
+#endif // def TSCB_AM
 #include "tek-steamclient/error.h"
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
 #include "tek-steamclient/s3c.h"
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
 
 #include <ctype.h>
 #include <inttypes.h>
-#ifdef TEK_SCB_QR
+#ifdef TSCB_QR
 #include <qrencode.h>
-#endif // def TEK_SCB_QR
+#endif // def TSCB_QR
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
 /// Pointer to the state descriptor of the item that current job is operating
 /// on.
 static tek_sc_am_item_desc *_Nullable tscl_job_desc;
-#endif // def TEK_SCB_AM
+#endif // def TSCB_AM
 
 //===-- Private functions -------------------------------------------------===//
 
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
 /// Job state update handler.
 ///
 /// @param [in] desc
@@ -337,7 +337,7 @@ static void tscl_upd_handler(tek_sc_am_item_desc *_Nonnull desc,
 
 /// Signal handler for application manager job.
 static void tscl_job_sig_handler() { tek_sc_am_pause_job(tscl_job_desc); }
-#endif // def TEK_SCB_AM
+#endif // def TSCB_AM
 
 //===-- Internal function -------------------------------------------------===//
 
@@ -352,7 +352,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
                      "  help - Display this message\n"
                      "  exit - Exit the program\n"
                      "  quit - Synonym for \"exit\""));
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
     // L18N: output of tek-sc-cli's "help" command (application manager module).
     puts(tsc_gettext(
         "Application manager commands:\n"
@@ -386,7 +386,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
         "program\n"
         "  am cancel-job <item_id> - Cancel a job for specified item, cleaning "
         "up its cache directory and resetting its state"));
-#ifdef TEK_SCB_CLI_DUMP
+#ifdef TSCB_CLI_DUMP
     // L18N: output of tek-sc-cli's "help" command ("am dump" command)
     puts(tsc_gettext(
         "  am dump <type> <item_id> <manifest_id> - Dump specified "
@@ -397,18 +397,18 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
         "after creating that file. <type> must be one of: \"manifest\", "
         "\"patch\", \"vcache\", \"delta\". <manifest_id> is only used when "
         "<type> is \"manifest\" and can be set to 0 otherwise"));
-#endif // def TEK_SCB_CLI_DUMP
-#endif // def TEK_SCB_AM
-#ifdef TEK_SCB_S3C
+#endif // def TSCB_CLI_DUMP
+#endif // def TSCB_AM
+#ifdef TSCB_S3C
     // L18N: output of tek-sc-cli's "help" command ("s3c sync-manifest" command)
     puts(tsc_gettext(
         "tek-s3 client commands:\n"
         "  s3c sync-manifest <url> - Synchronize manifest of tek-s3 server at "
         "specified URL, i.e. fetch its depot decryption keys and update list "
         "of apps/depots that it can provide manifest request codes for"));
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
     return TSCL_CMD_RES_ok;
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
   case TSCL_CMD_TYPE_am_init:
     if (tscl_g_ctx.am) {
       fputs(tsc_gettext("Error: There is already an initialized application "
@@ -650,7 +650,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
             stderr);
       return TSCL_CMD_RES_fail;
     }
-#ifdef TEK_SCB_CLI_DUMP
+#ifdef TSCB_CLI_DUMP
   case TSCL_CMD_TYPE_am_dump:
     if (tscl_g_ctx.am) {
       switch (cmd->am_dump.type) {
@@ -677,9 +677,9 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
             stderr);
       return TSCL_CMD_RES_fail;
     }
-#endif // def TEK_SCB_CLI_DUMP
-#endif // def TEK_SCB_AM
-#ifdef TEK_SCB_S3C
+#endif // def TSCB_CLI_DUMP
+#endif // def TSCB_AM
+#ifdef TSCB_S3C
   case TSCL_CMD_TYPE_s3c_sync_manifest: {
     auto const res = tek_sc_s3c_sync_manifest(
         tscl_g_ctx.lib_ctx, cmd->s3c_sync_manifest.url, 30000);
@@ -695,7 +695,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
     }
     return TSCL_CMD_RES_ok;
   }
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
   default:
     return TSCL_CMD_RES_fail;
   } // switch (cmd->type)

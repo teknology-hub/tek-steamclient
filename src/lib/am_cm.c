@@ -22,9 +22,9 @@
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cm.h"
 #include "tek-steamclient/error.h"
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
 #include "tek-steamclient/s3c.h"
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
 
 #include <pthread.h>
 #include <sqlite3.h>
@@ -179,7 +179,7 @@ static void tscp_am_cb_app_info(tek_sc_cm_client *_Nonnull client,
           (entry->result.auxiliary == TEK_SC_ERRC_cm_access_token_denied ||
            entry->result.auxiliary == TEK_SC_ERRC_cm_missing_token) &&
           !ctx->requested_tokens) {
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
         auto const req_res = tek_sc_s3c_ctx_get_pics_at(
             am->lib_ctx, ctx->timeout, entry->id, &entry->access_token);
         if (tek_sc_err_success(&req_res)) {
@@ -206,7 +206,7 @@ static void tscp_am_cb_app_info(tek_sc_cm_client *_Nonnull client,
           err = req_res;
           goto failure;
         }
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
         res = TSCP_AT_REQUEST;
         break;
       }
@@ -437,7 +437,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
         continue;
       }
       if (data_picsc->num_entries < 0) {
-        if (!tek_sc_lib_get_pics_at(am->lib_ctx, item_id->app_id,
+        if (!tsc_cache_pat_get(am->lib_ctx, item_id->app_id,
                                     &cur_ent->access_token)) {
           cur_ent->access_token = 0;
         }
@@ -447,7 +447,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
         auto const ent = tscp_am_find_change(
             data_picsc->entries, data_picsc->num_entries, item_id->app_id);
         if (ent) {
-          if (!tek_sc_lib_get_pics_at(am->lib_ctx, item_id->app_id,
+          if (!tsc_cache_pat_get(am->lib_ctx, item_id->app_id,
                                       &cur_ent->access_token)) {
             cur_ent->access_token = 0;
           }
@@ -653,7 +653,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
       tsci_os_futex_wake(&ctx->completed);
       break;
     }
-    if (!tek_sc_lib_get_pics_at(am->lib_ctx, ctx->item_id->app_id,
+    if (!tsc_cache_pat_get(am->lib_ctx, ctx->item_id->app_id,
                                 &data_pics->app_entries->access_token)) {
       data_pics->app_entries->access_token = 0;
     }
@@ -732,7 +732,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
 //===-- Internal functions ------------------------------------------------===//
 
 tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *am,
-                                     const tek_sc_item_id *item_id) {
+                                     const tsc_item_id *item_id) {
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
   cm_ctx->num_rem_reqs = 1;
@@ -770,7 +770,7 @@ tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *am,
       free(data_pics);
       return tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
     }
-    if (!tek_sc_lib_get_pics_at(am->lib_ctx, item_id->app_id,
+    if (!tsc_cache_pat_get(am->lib_ctx, item_id->app_id,
                                 &data_pics->app_entries->access_token)) {
       data_pics->app_entries->access_token = 0;
     }
@@ -809,7 +809,7 @@ tek_sc_err tsci_am_get_sp_servers(tek_sc_am *am, tsci_am_job_ctx *ctx) {
   return res;
 }
 
-tek_sc_err tsci_am_get_depot_key(tek_sc_am *am, const tek_sc_item_id *item_id) {
+tek_sc_err tsci_am_get_depot_key(tek_sc_am *am, const tsc_item_id *item_id) {
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
   cm_ctx->pending_req = TSCI_AM_PENDING_CM_REQ_depot_key;
@@ -834,7 +834,7 @@ tek_sc_err tsci_am_get_depot_key(tek_sc_am *am, const tek_sc_item_id *item_id) {
   return res;
 }
 
-tek_sc_err tsci_am_get_mrc(tek_sc_am *am, const tek_sc_item_id *item_id,
+tek_sc_err tsci_am_get_mrc(tek_sc_am *am, const tsc_item_id *item_id,
                            uint64_t manifest_id, uint64_t *mrc) {
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
@@ -863,7 +863,7 @@ tek_sc_err tsci_am_get_mrc(tek_sc_am *am, const tek_sc_item_id *item_id,
   return res;
 }
 
-tek_sc_err tsci_am_get_patch_info(tek_sc_am *am, const tek_sc_item_id *item_id,
+tek_sc_err tsci_am_get_patch_info(tek_sc_am *am, const tsc_item_id *item_id,
                                   uint64_t source_manifest_id,
                                   uint64_t target_manifest_id,
                                   bool *available) {

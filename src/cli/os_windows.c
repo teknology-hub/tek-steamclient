@@ -18,9 +18,9 @@
 #include "config.h" // IWYU pragma: keep
 #include "tek-steamclient/os.h"
 
-#ifdef TEK_SCB_GETTEXT
+#ifdef TSCB_GETTEXT
 #include <libintl.h>
-#endif // def TEK_SCB_GETTEXT
+#endif // def TSCB_GETTEXT
 #include <process.h>
 #include <shlobj.h>
 #include <stdatomic.h>
@@ -123,7 +123,7 @@ static unsigned tscl_wnd_thrd_proc(void *) {
 void tscl_os_win_setup(void) {
   SetConsoleCP(CP_UTF8);
   SetConsoleOutputCP(CP_UTF8);
-#ifdef TEK_SCB_GETTEXT
+#ifdef TSCB_GETTEXT
   // Extract localization files
   PWSTR path;
   if (SHGetKnownFolderPath(&FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr,
@@ -139,7 +139,7 @@ void tscl_os_win_setup(void) {
   }
   memcpy(buf, path, path_size);
   memcpy(&buf[path_len], rel_path, sizeof rel_path);
-#ifdef TEK_SC_STATIC
+#ifdef TSC_STATIC
   auto const module = GetModuleHandleW(nullptr);
   if (!module) {
     goto free_buf;
@@ -269,17 +269,17 @@ void tscl_os_win_setup(void) {
   NtClose(dir_handle);
   libintl_wbindtextdomain("tek-steamclient", buf);
 free_buf:
-#else  // def TEK_SC_STATIC
+#else  // def TSC_STATIC
   tek_sc_load_locale(buf);
   // Text domains are set per-module, need to do it here as well to localize
   //    tek-sc-cli messages
   libintl_wbindtextdomain("tek-steamclient", buf);
-#endif // def TEK_SC_STATIC else
+#endif // def TSC_STATIC else
   free(buf);
 free_path:
   CoTaskMemFree(path);
 skip_loc:
-#endif // TEK_SCB_GETTEXT
+#endif // TSCB_GETTEXT
   auto const thread =
       _beginthreadex(nullptr, 0, tscl_wnd_thrd_proc, nullptr, 0, nullptr);
   if (thread) {

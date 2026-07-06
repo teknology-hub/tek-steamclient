@@ -351,7 +351,7 @@ struct tek_sc_cm_data_depot_key {
   /// ID of the depot to get decryption key for.
   uint32_t depot_id;
   /// On success, decryption key for the depot.
-  tek_sc_aes256_key key;
+  tsc_aes256_key key;
   /// Result codes for the response.
   tek_sc_err result;
 };
@@ -517,16 +517,16 @@ extern "C" {
 /// @return Pointer to created CM client instance that can be passed to other
 ///    functions. It must be destroyed with @ref tek_sc_cm_client_destroy after
 ///    use. `nullptr` may be returned on failure.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1),
   gnu::access(none, 2)]] tek_sc_cm_client
-    *_Nullable tek_sc_cm_client_create(tek_sc_lib_ctx *_Nonnull lib_ctx,
+    *_Nullable tek_sc_cm_client_create(tsc_lib_ctx *_Nonnull lib_ctx,
                                        void *_Nullable user_data);
 
 /// Request CM client instance to disconnect and free its memory afterwards.
 ///
 /// @param [in, out] client
 ///    Pointer to the CM client instance to destroy.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_cm_client_destroy(tek_sc_cm_client *_Nonnull client);
 
 /// Set new user data pointer for specified CM client instance.
@@ -535,7 +535,7 @@ void tek_sc_cm_client_destroy(tek_sc_cm_client *_Nonnull client);
 ///    Pointer to the CM client instance to set user data for.
 /// @param user_data
 ///    New user data pointer.
-[[gnu::TEK_SC_API, gnu::notrow, gnu::nonnull(1), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::notrow, gnu::nonnull(1), gnu::access(read_write, 1),
   gnu::access(none, 2)]]
 void tek_sc_cm_set_user_data(tek_sc_cm_client *_Nonnull client,
                              void *_Nullable user_data);
@@ -559,7 +559,7 @@ void tek_sc_cm_set_user_data(tek_sc_cm_client *_Nonnull client,
 ///    Pointer to the function that will be called after disconnection from the
 ///    server. `data` will point to a @ref tek_sc_err indicating the
 ///    disconnection reason.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 4), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 4), gnu::access(read_write, 1),
   clang::callback(connection_cb, __, __, __)]]
 void tek_sc_cm_connect(tek_sc_cm_client *_Nonnull client,
                        tek_sc_cm_callback_func *_Nonnull connection_cb,
@@ -570,7 +570,7 @@ void tek_sc_cm_connect(tek_sc_cm_client *_Nonnull client,
 ///
 /// @param [in, out] client
 ///    Pointer to the CM client instance to disconnect.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_cm_disconnect(tek_sc_cm_client *_Nonnull client);
 
 //===--- Authentication ---------------------------------------------------===//
@@ -582,7 +582,7 @@ void tek_sc_cm_disconnect(tek_sc_cm_client *_Nonnull client);
 /// @return A @ref tek_sc_cm_auth_token_info containing parsed token
 ///    information. If parsing fails due to invalid data in @p token, all its
 ///    fileds will be zeroed.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
 tek_sc_cm_auth_token_info
 tek_sc_cm_parse_auth_token(const char *_Nonnull token);
@@ -607,7 +607,7 @@ tek_sc_cm_parse_auth_token(const char *_Nonnull token);
 ///    @ref tek_sc_cm_data_auth_polling.
 /// @param timeout_ms
 ///    Timeout for the initial message response, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3, 4, 5), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3, 4, 5), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::access(read_only, 3),
   gnu::access(read_only, 4), gnu::null_terminated_string_arg(2),
   gnu::null_terminated_string_arg(3), gnu::null_terminated_string_arg(4),
@@ -633,7 +633,7 @@ void tek_sc_cm_auth_credentials(tek_sc_cm_client *_Nonnull client,
 ///    @ref tek_sc_cm_data_auth_polling.
 /// @param timeout_ms
 ///    Timeout for the initial message response, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
   clang::callback(cb, __, __, __)]]
 void tek_sc_cm_auth_qr(tek_sc_cm_client *_Nonnull client,
@@ -649,7 +649,7 @@ void tek_sc_cm_auth_qr(tek_sc_cm_client *_Nonnull client,
 /// @param [in] code
 ///    Steam Guard code to submit, as a null-terminated UTF-8 string.
 /// @return A @ref tek_sc_err indicating the result of message send operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
   gnu::access(read_only, 3), gnu::null_terminated_string_arg(3)]]
 tek_sc_err
 tek_sc_cm_auth_submit_code(tek_sc_cm_client *_Nonnull client,
@@ -671,7 +671,7 @@ tek_sc_cm_auth_submit_code(tek_sc_cm_client *_Nonnull client,
 ///    @ref tek_sc_cm_data_renew_roken.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
   clang::callback(cb, __, __, __)]]
 void tek_sc_cm_auth_renew_token(tek_sc_cm_client *_Nonnull client,
@@ -690,7 +690,7 @@ void tek_sc_cm_auth_renew_token(tek_sc_cm_client *_Nonnull client,
 ///    received or timed out. `data` will be @p data.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_enc_app_ticket(tek_sc_cm_client *_Nonnull client,
                                   tek_sc_cm_data_enc_app_ticket *_Nonnull data,
@@ -711,7 +711,7 @@ void tek_sc_cm_get_enc_app_ticket(tek_sc_cm_client *_Nonnull client,
 ///    of the sign-in attempt.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
   clang::callback(cb, __, __, __)]]
 void tek_sc_cm_sign_in(tek_sc_cm_client *_Nonnull client,
@@ -728,7 +728,7 @@ void tek_sc_cm_sign_in(tek_sc_cm_client *_Nonnull client,
 ///    of the sign-in attempt.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   clang::callback(cb, __, __, __)]]
 void tek_sc_cm_sign_in_anon(tek_sc_cm_client *_Nonnull client,
                             tek_sc_cm_callback_func *_Nonnull cb,
@@ -745,7 +745,7 @@ void tek_sc_cm_sign_in_anon(tek_sc_cm_client *_Nonnull client,
 ///    received or timed out. `data` will point to a @ref tek_sc_cm_data_lics.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_licenses(tek_sc_cm_client *_Nonnull client,
                             tek_sc_cm_callback_func *_Nonnull cb,
@@ -764,7 +764,7 @@ void tek_sc_cm_get_licenses(tek_sc_cm_client *_Nonnull client,
 ///    received or timed out. `data` will be @p data.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_access_token(tek_sc_cm_client *_Nonnull client,
                                 tek_sc_cm_data_pics *_Nonnull data,
@@ -786,7 +786,7 @@ void tek_sc_cm_get_access_token(tek_sc_cm_client *_Nonnull client,
 ///    Timeout for the response message(s), in milliseconds. For response info
 ///    buffers that have to be downloaded over HTTP, the `timeout_ms` specified
 ///    in @p data applies on top of this one.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_product_info(tek_sc_cm_client *_Nonnull client,
                                 tek_sc_cm_data_pics *_Nonnull data,
@@ -806,7 +806,7 @@ void tek_sc_cm_get_product_info(tek_sc_cm_client *_Nonnull client,
 ///    @ref tek_sc_cm_data_pics_changes.
 /// @param timeout_ms
 ///    Timeout for the response message(s), in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
   clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_changes(tek_sc_cm_client *_Nonnull client,
                            uint32_t changenumber,
@@ -826,7 +826,7 @@ void tek_sc_cm_get_changes(tek_sc_cm_client *_Nonnull client,
 ///    received or timed out. `data` will be @p data.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_cdn_auth_token(tek_sc_cm_client *_Nonnull client,
                                   tek_sc_cm_data_cdn_auth_token *_Nonnull data,
@@ -844,7 +844,7 @@ void tek_sc_cm_get_cdn_auth_token(tek_sc_cm_client *_Nonnull client,
 ///    received or timed out. `data` will be @p data.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_depot_key(tek_sc_cm_client *_Nonnull client,
                              tek_sc_cm_data_depot_key *_Nonnull data,
@@ -867,10 +867,10 @@ void tek_sc_cm_get_depot_key(tek_sc_cm_client *_Nonnull client,
 ///    @ref tek_sc_cm_data_dp_info.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 5), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 5), gnu::access(read_write, 1),
   gnu::access(read_only, 2), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_dp_info(tek_sc_cm_client *_Nonnull client,
-                           const tek_sc_item_id *_Nonnull item_id,
+                           const tsc_item_id *_Nonnull item_id,
                            uint64_t source_manifest_id,
                            uint64_t target_manifest_id,
                            tek_sc_cm_callback_func *_Nonnull cb,
@@ -887,7 +887,7 @@ void tek_sc_cm_get_dp_info(tek_sc_cm_client *_Nonnull client,
 ///    received or timed out. `data` will be @p data.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_mrc(tek_sc_cm_client *_Nonnull client,
                        tek_sc_cm_data_mrc *_Nonnull data,
@@ -907,7 +907,7 @@ void tek_sc_cm_get_mrc(tek_sc_cm_client *_Nonnull client,
 /// @param [in] branch
 ///    Name of the branch that the manifest belongs to, as a null-terminated
 ///    UTF-8 string.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3, 5), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3, 5), gnu::access(read_write, 1),
   gnu::access(read_write, 2), gnu::access(read_only, 5),
   gnu::null_terminated_string_arg(5), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_mrc_branch(tek_sc_cm_client *_Nonnull client,
@@ -925,7 +925,7 @@ void tek_sc_cm_get_mrc_branch(tek_sc_cm_client *_Nonnull client,
 ///    @ref tek_sc_cm_data_sp_servers.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   clang::callback(cb, __, __, __)]]
 void tek_sc_cm_get_sp_servers(tek_sc_cm_client *_Nonnull client,
                               tek_sc_cm_callback_func *_Nonnull cb,
@@ -946,7 +946,7 @@ void tek_sc_cm_get_sp_servers(tek_sc_cm_client *_Nonnull client,
 ///    received or timed out. `data` will be @p data.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
   gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_ws_get_details(tek_sc_cm_client *_Nonnull client,
                               tek_sc_cm_data_ws *_Nonnull data,
@@ -975,7 +975,7 @@ void tek_sc_cm_ws_get_details(tek_sc_cm_client *_Nonnull client,
 ///    received or timed out. `data` will be @p data.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 6), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 6), gnu::access(read_write, 1),
   gnu::access(read_write, 2), gnu::access(read_only, 5),
   gnu::null_terminated_string_arg(5), clang::callback(cb, __, __, __)]]
 void tek_sc_cm_ws_query_items(tek_sc_cm_client *_Nonnull client,

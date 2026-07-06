@@ -27,7 +27,7 @@
 ///    ID of the manifest to dump.
 /// @return Value indicating whether the operation succeeded.
 [[gnu::visibility("internal")]]
-bool tscl_dump_manifest(const tek_sc_item_id *_Nonnull item_id,
+bool tscl_dump_manifest(const tsc_item_id *_Nonnull item_id,
                         uint64_t manifest_id);
 
 /// Dump a depot patch.
@@ -36,7 +36,7 @@ bool tscl_dump_manifest(const tek_sc_item_id *_Nonnull item_id,
 ///    Pointer to the ID of the item that the patch belongs to.
 /// @return Value indicating whether the operation succeeded.
 [[gnu::visibility("internal")]]
-bool tscl_dump_patch(const tek_sc_item_id *_Nonnull item_id);
+bool tscl_dump_patch(const tsc_item_id *_Nonnull item_id);
 
 /// Dump a verification cache.
 ///
@@ -44,7 +44,7 @@ bool tscl_dump_patch(const tek_sc_item_id *_Nonnull item_id);
 ///    Pointer to the ID of the item that the verification cache belongs to.
 /// @return Value indicating whether the operation succeeded.
 [[gnu::visibility("internal")]]
-bool tscl_dump_vcache(const tek_sc_item_id *_Nonnull item_id);
+bool tscl_dump_vcache(const tsc_item_id *_Nonnull item_id);
 
 /// Dump a depot delta.
 ///
@@ -52,4 +52,4 @@ bool tscl_dump_vcache(const tek_sc_item_id *_Nonnull item_id);
 ///    Pointer to the ID of the item that the delta belongs to.
 /// @return Value indicating whether the operation succeeded.
 [[gnu::visibility("internal")]]
-bool tscl_dump_delta(const tek_sc_item_id *_Nonnull item_id);
+bool tscl_dump_delta(const tsc_item_id *_Nonnull item_id);

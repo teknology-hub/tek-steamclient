@@ -198,7 +198,7 @@ extern "C" {
 ///    Optional pointer to the flag that may be set by another thread to cancel
 ///    the operation.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::access(read_only, 3)]]
 tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *_Nonnull data,
                                  long timeout_ms,
@@ -214,7 +214,7 @@ tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *_Nonnull data,
 ///    Optional pointer to the flag that may be set by another thread to cancel
 ///    the operation.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::access(read_only, 3)]]
 tek_sc_err tek_sc_sp_download_dp(tek_sc_sp_data_dp *_Nonnull data,
                                  long timeout_ms,
@@ -232,7 +232,7 @@ tek_sc_err tek_sc_sp_download_dp(tek_sc_sp_data_dp *_Nonnull data,
 ///    Optional pointer to the flag that may be set by another thread to cancel
 ///    the operation.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_write, 2), gnu::access(read_only, 4)]]
 tek_sc_err tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *_Nonnull srv,
                                     tek_sc_sp_data_chunk *_Nonnull data,
@@ -251,15 +251,15 @@ tek_sc_err tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *_Nonnull srv,
 ///    @ref tek_sc_sp_decode_chunk. It must be destroyed with
 ///    @ref tek_sc_sp_dec_ctx_destroy after use. `nullptr` is returned if
 ///    context allocation fails.
-[[gnu::TEK_SC_API, gnu::access(read_only, 1)]] tek_sc_sp_dec_ctx
+[[gnu::TSC_API, gnu::access(read_only, 1)]] tek_sc_sp_dec_ctx
     *_Nullable tek_sc_sp_dec_ctx_create(
-        const tek_sc_aes256_key _Nullable decryption_key);
+        const tsc_aes256_key *_Nullable decryption_key);
 
 /// Destroy a chunk decoding context and free its resources.
 ///
 /// @param [in, out] ctx
 ///    Pointer to the chunk decoding context to destroy.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_sp_dec_ctx_destroy(tek_sc_sp_dec_ctx *_Nonnull ctx);
 
 /// Decrypt and decompress a chunk.
@@ -275,7 +275,7 @@ void tek_sc_sp_dec_ctx_destroy(tek_sc_sp_dec_ctx *_Nonnull ctx);
 /// @param [in] chunk
 ///    Pointer to the manifest entry for the chunk to decode.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3, 4), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3, 4), gnu::access(read_write, 1),
   gnu::access(read_write, 2), gnu::access(read_write, 3),
   gnu::access(read_only, 4)]]
 tek_sc_err tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
@@ -296,7 +296,7 @@ tek_sc_err tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
 /// @param [in] pchunk
 ///    Pointer to the patch chunk entry to apply.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2, 3, 4), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2, 3, 4), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::access(read_write, 3),
   gnu::access(read_only, 4)]]
 tek_sc_err tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
@@ -321,17 +321,17 @@ tek_sc_err tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
 ///    other functions. It must be destroyed with
 ///    @ref tek_sc_sp_multi_dlr_destroy after use. `nullptr` may be returned on
 ///    failure, check @p err for details.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 3, 4), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 3, 4), gnu::access(read_only, 1),
   gnu::access(read_only, 3), gnu::access(write_only, 4)]]
 tek_sc_sp_multi_dlr *_Nullable tek_sc_sp_multi_dlr_create(
     tek_sc_sp_multi_dlr_desc *_Nonnull desc, uint32_t depot_id,
-    const tek_sc_aes256_key _Nonnull decryption_key, tek_sc_err *_Nonnull err);
+    const tsc_aes256_key *_Nonnull decryption_key, tek_sc_err *_Nonnull err);
 
 /// Destroy a multi downloader instance and free its resources.
 ///
 /// @param [in, out] dlr
 ///    Pointer to the multi downloader instance to destroy.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_sp_multi_dlr_destroy(tek_sc_sp_multi_dlr *_Nonnull dlr);
 
 /// Submit a chunk download and decode request to a multi downloader.
@@ -348,7 +348,7 @@ void tek_sc_sp_multi_dlr_destroy(tek_sc_sp_multi_dlr *_Nonnull dlr);
 ///    maximum number of active requests on the thread has already been
 ///    reached, and @ref tek_sc_sp_multi_dlr_process should be called to
 ///    process them.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 3), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_only, 1),
   gnu::access(read_only, 3)]]
 tek_sc_err
 tek_sc_sp_multi_dlr_submit_req(const tek_sc_sp_multi_dlr *_Nonnull dlr,
@@ -370,7 +370,7 @@ tek_sc_sp_multi_dlr_submit_req(const tek_sc_sp_multi_dlr *_Nonnull dlr,
 ///    requests if there are any. `nullptr` is returned when there are no more
 ///    requests to process for now, or an error has occurred (which is indicated
 ///    by @p err).
-[[gnu::TEK_SC_API, gnu::nonnull(1, 4), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_write, 1),
   gnu::access(write_only, 4)]]
 tek_sc_sp_multi_chunk_req *_Nullable tek_sc_sp_multi_dlr_process(
     tek_sc_sp_multi_dlr *_Nonnull dlr, int thrd_index, bool poll,
@@ -383,7 +383,7 @@ tek_sc_sp_multi_chunk_req *_Nullable tek_sc_sp_multi_dlr_process(
 ///
 /// @param [in, out] dlr
 ///    Pointer to the multi downloader to cancel downloads on.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_sp_multi_dlr_cancel(tek_sc_sp_multi_dlr *_Nonnull dlr);
 
 #ifdef __cplusplus

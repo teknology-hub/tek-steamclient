@@ -93,9 +93,9 @@ struct tsci_os_aio_ctx {
 
 #include <errno.h> // IWYU pragma: keep
 #include <fcntl.h>
-#ifdef TEK_SCB_IO_URING
+#ifdef TSCB_IO_URING
 #include <liburing.h>
-#endif // def TEK_SCB_IO_URING
+#endif // def TSCB_IO_URING
 
 /// @def TSCI_OS_ERR_ALREADY_EXISTS
 /// @ref tek_sc_os_errc value indicating that target file/directory already
@@ -148,10 +148,10 @@ struct tsci_os_aio_ctx {
     /// Value indicating whether the ring has registered buffer.
     bool buf_registered;
   };
-#ifdef TEK_SCB_IO_URING
+#ifdef TSCB_IO_URING
   /// io_uring instance.
   struct io_uring ring;
-#endif // def TEK_SCB_IO_URING
+#endif // def TSCB_IO_URING
 };
 
 #elifdef __APPLE__ // def _WIN32 elifdef __linux__

@@ -161,9 +161,10 @@ static bool handle_gddk(cm_conn &conn, const MessageHeader &,
   data_dk.result = tsc_err_ok();
   std::ranges::copy(
       std::string_view{payload.decryption_key().data(), sizeof data_dk.key},
-      data_dk.key);
+      data_dk.key.data);
   // Store the key into the cache
-  tek_sc_lib_add_depot_key(&conn.ctx, payload.depot_id(), data_dk.key);
+  auto depot_id{payload.depot_id()};
+  tsc_cache_dk_add(&conn.ctx, 1, &depot_id, &data_dk.key);
   //  Report results via callback
   cb(&conn, &data_dk, conn.user_data);
   return true;
@@ -366,7 +367,7 @@ void tek_sc_cm_get_depot_key(tek_sc_cm_client *client,
                              tek_sc_cm_callback_func *cb, long timeout_ms) {
   auto &conn{client->conn};
   // Check if the key is present in the cache first
-  if (tek_sc_lib_get_depot_key(&conn.ctx, data->depot_id, data->key)) {
+  if (tsc_cache_dk_get(&conn.ctx, data->depot_id, &data->key)) {
     data->result = tsc_err_ok();
     cb(&conn, data, conn.user_data);
     return;
@@ -402,7 +403,7 @@ void tek_sc_cm_get_depot_key(tek_sc_cm_client *client,
 }
 
 void tek_sc_cm_get_dp_info(tek_sc_cm_client *client,
-                           const tek_sc_item_id *item_id,
+                           const tsc_item_id *item_id,
                            uint64_t source_manifest_id,
                            uint64_t target_manifest_id,
                            tek_sc_cm_callback_func *cb, long timeout_ms) {

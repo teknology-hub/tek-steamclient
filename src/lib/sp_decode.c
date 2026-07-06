@@ -268,11 +268,11 @@ static tek_sc_errc tscp_decomp_chunk_vsz(tek_sc_sp_dec_ctx *_Nonnull ctx,
 //===-- Public functions --------------------------------------------------===//
 
 tek_sc_sp_dec_ctx *
-tek_sc_sp_dec_ctx_create(const tek_sc_aes256_key decryption_key) {
+tek_sc_sp_dec_ctx_create(const tsc_aes256_key *decryption_key) {
   tek_sc_sp_dec_ctx *const ctx = malloc(sizeof *ctx);
   if (ctx) {
     ctx->flags = 0;
-    ctx->decryption_key = (const tek_sc_aes256_key *)decryption_key;
+    ctx->decryption_key = decryption_key;
   }
   return ctx;
 }
@@ -290,7 +290,7 @@ tek_sc_err tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *ctx, void *enc_data,
   if (res != TEK_SC_ERRC_ok) {
     return tsc_err_sub(TEK_SC_ERRC_sp_decode, res);
   }
-  if (!EVP_DecryptInit_ex2(ctx->cipher_ctx, ctx->aes_ecb, *ctx->decryption_key,
+  if (!EVP_DecryptInit_ex2(ctx->cipher_ctx, ctx->aes_ecb, ctx->decryption_key->data,
                            nullptr, nullptr)) {
     return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
   }
@@ -305,7 +305,7 @@ tek_sc_err tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *ctx, void *enc_data,
                            &last_block_len)) {
     return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
   }
-  if (!EVP_DecryptInit_ex2(ctx->cipher_ctx, ctx->aes_cbc, *ctx->decryption_key,
+  if (!EVP_DecryptInit_ex2(ctx->cipher_ctx, ctx->aes_cbc, ctx->decryption_key->data,
                            enc_data, nullptr)) {
     return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
   }

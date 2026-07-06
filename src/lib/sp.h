@@ -51,7 +51,7 @@ struct tek_sc_sp_dec_ctx {
   /// Pointer to the OpenSSL EVP cipher context.
   EVP_CIPHER_CTX *_Nullable cipher_ctx;
   /// Pointer to the AES-256 decryption key for the depot.
-  const tek_sc_aes256_key *_Nullable decryption_key;
+  const tsc_aes256_key *_Nullable decryption_key;
   /// Pointer to the Zstandard decompression context.
   ZSTD_DCtx *_Nullable zstd_ctx;
   /// LZMA decompression stream instance.

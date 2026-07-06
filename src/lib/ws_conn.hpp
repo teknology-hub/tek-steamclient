@@ -71,7 +71,7 @@ public:
   };
 
   /// Reference to the library context owning the connection.
-  tek_sc_lib_ctx &ctx;
+  tsc_lib_ctx &ctx;
   /// curl easy handle representing WebSocket connection.
   std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl{nullptr,
                                                            curl_easy_cleanup};
@@ -103,7 +103,7 @@ public:
   std::atomic_bool send_expected{};
 
 protected:
-  constexpr ws_conn(tek_sc_lib_ctx &ctx) noexcept : ctx{ctx} {}
+  constexpr ws_conn(tsc_lib_ctx &ctx) noexcept : ctx{ctx} {}
 
 public:
   /// Handler for the event of establishing WebSocket connection or failure to

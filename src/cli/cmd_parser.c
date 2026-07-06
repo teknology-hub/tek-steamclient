@@ -31,7 +31,7 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
     cmd->type = TSCL_CMD_TYPE_exit;
     return ind + 1;
   }
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
   else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("am"))) {
     if (++ind == argc) {
       fputs(tsc_gettext("Error: no command provided for module \"am\"\n"),
@@ -234,7 +234,7 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
       }
       return ind + 1;
     }
-#ifdef TEK_SCB_CLI_DUMP
+#ifdef TSCB_CLI_DUMP
     else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("dump"))) {
       cmd->type = TSCL_CMD_TYPE_am_dump;
       if (++ind == argc) {
@@ -324,10 +324,10 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
       free(str);
       return 0;
     }
-#endif // def TEK_SCB_CLI_DUMP
+#endif // def TSCB_CLI_DUMP
   } // else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("am")))
-#endif // def TEK_SCB_AM
-#ifdef TEK_SCB_S3C
+#endif // def TSCB_AM
+#ifdef TSCB_S3C
   else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("s3c"))) {
     if (++ind == argc) {
       fputs(tsc_gettext("Error: no command provided for module \"s3c\"\n"),
@@ -353,7 +353,7 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
       return 0;
     }
   } // else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("s3c")))
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
   auto const str = tscl_os_str_to_utf8(argv[ind]);
   // L18N: %s is the command entered by the user
   fprintf(stderr, tsc_gettext("Error: unknown command \"%s\"\n"), str);

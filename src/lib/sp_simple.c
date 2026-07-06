@@ -93,7 +93,7 @@ static void tscp_sp_set_curl_opts(CURL *_Nonnull curl, long timeout_ms,
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, timeout_ms);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 8000L);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, writedata);
-  curl_easy_setopt(curl, CURLOPT_USERAGENT, TEK_SC_UA);
+  curl_easy_setopt(curl, CURLOPT_USERAGENT, TSC_UA);
   curl_easy_setopt(curl, CURLOPT_CURLU, curlu);
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writefunc);
 }

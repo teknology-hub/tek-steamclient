@@ -743,9 +743,9 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
   tek_sc_err res;
   // Initialize the rest of download context
   auto const depot_id = desc->desc.id.depot_id;
-  tek_sc_aes256_key depot_key;
-  if (!tek_sc_lib_get_depot_key(am->lib_ctx, desc->desc.id.depot_id,
-                                depot_key)) {
+  tsc_aes256_key depot_key;
+  if (!tsc_cache_dk_get(am->lib_ctx, desc->desc.id.depot_id,
+                                &depot_key)) {
     res = tsc_err_basic(TEK_SC_ERRC_depot_key_not_found);
     goto close_cb_file;
   }
@@ -755,7 +755,7 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
                                        .srvs = ctx->sp_srvs,
                                        .progress = job->progress_current,
                                        .cm_client = am->cm_client};
-  dwctx.dlr = tek_sc_sp_multi_dlr_create(&dlr_desc, depot_id, depot_key, &res);
+  dwctx.dlr = tek_sc_sp_multi_dlr_create(&dlr_desc, depot_id, &depot_key, &res);
   if (!dwctx.dlr) {
     goto close_cb_file;
   }

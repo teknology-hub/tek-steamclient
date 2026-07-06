@@ -22,10 +22,10 @@
 #include "tek-steamclient/os.h"
 
 #include <ioringapi.h>
-#if !defined(TEK_SC_STATIC) && defined(TEK_SCB_GETTEXT)
+#if !defined(TSC_STATIC) && defined(TSCB_GETTEXT)
 #include <libintl.h>
 #include <locale.h>
-#endif // !defined(TEK_SC_STATIC) && defined(TEK_SCB_GETTEXT)
+#endif // !defined(TSC_STATIC) && defined(TSCB_GETTEXT)
 #include <limits.h>
 #include <ntstatus.h>
 #include <pthread.h>
@@ -1370,9 +1370,9 @@ int tsci_os_str_to_pstr(const char *restrict str, int len,
 
 //===-- Public function ---------------------------------------------------===//
 
-#ifndef TEK_SC_STATIC
+#ifndef TSC_STATIC
 
-#ifdef TEK_SCB_GETTEXT
+#ifdef TSCB_GETTEXT
 
 void tek_sc_load_locale(const tek_sc_os_char *path) {
   setlocale(LC_ALL, ".UTF-8");
@@ -1485,10 +1485,10 @@ void tek_sc_load_locale(const tek_sc_os_char *path) {
   libintl_wbindtextdomain("tek-steamclient", path);
 }
 
-#else // def TEK_SCB_GETTEXT
+#else // def TSCB_GETTEXT
 
 void tek_sc_load_locale(const tek_sc_os_char *) {}
 
-#endif // def TEK_SCB_GETTEXT else
+#endif // def TSCB_GETTEXT else
 
-#endif // ndef TEK_SC_STATIC
+#endif // ndef TSC_STATIC

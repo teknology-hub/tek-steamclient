@@ -610,7 +610,7 @@ using namespace tek::steamclient::content;
 extern "C" {
 
 tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
-                           const tek_sc_aes256_key depot_key,
+                           const tsc_aes256_key *depot_key,
                            tek_sc_depot_manifest *manifest) {
   // Unzip the manifest
   int unzipped_data_size;
@@ -683,7 +683,7 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
         const auto udata{reinterpret_cast<unsigned char *>(path.data())};
         const int bin_size{
             tsci_u_base64_decode(path.data(), path.length(), udata)};
-        if (!EVP_DecryptInit_ex2(ctx.get(), aes_ecb, depot_key, nullptr,
+        if (!EVP_DecryptInit_ex2(ctx.get(), aes_ecb, depot_key->data, nullptr,
                                  nullptr)) {
           return dm_parse_err(TEK_SC_ERRC_aes_decryption);
         }
@@ -697,7 +697,7 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
                                  &last_block_len)) {
           return dm_parse_err(TEK_SC_ERRC_aes_decryption);
         }
-        if (!EVP_DecryptInit_ex2(ctx.get(), aes_cbc, depot_key, udata,
+        if (!EVP_DecryptInit_ex2(ctx.get(), aes_cbc, depot_key->data, udata,
                                  nullptr)) {
           return dm_parse_err(TEK_SC_ERRC_aes_decryption);
         }
@@ -718,7 +718,7 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
               reinterpret_cast<unsigned char *>(link_target.data())};
           const int bin_size{tsci_u_base64_decode(link_target.data(),
                                                   link_target.length(), udata)};
-          if (!EVP_DecryptInit_ex2(ctx.get(), aes_ecb, depot_key, nullptr,
+          if (!EVP_DecryptInit_ex2(ctx.get(), aes_ecb, depot_key->data, nullptr,
                                    nullptr)) {
             return dm_parse_err(TEK_SC_ERRC_aes_decryption);
           }
@@ -731,7 +731,7 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
                                    &last_block_len)) {
             return dm_parse_err(TEK_SC_ERRC_aes_decryption);
           }
-          if (!EVP_DecryptInit_ex2(ctx.get(), aes_cbc, depot_key, udata,
+          if (!EVP_DecryptInit_ex2(ctx.get(), aes_cbc, depot_key->data, udata,
                                    nullptr)) {
             return dm_parse_err(TEK_SC_ERRC_aes_decryption);
           }
@@ -832,7 +832,7 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
 }
 
 tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
-                           const tek_sc_aes256_key depot_key,
+                           const tsc_aes256_key *depot_key,
                            const tek_sc_depot_manifest *source_manifest,
                            const tek_sc_depot_manifest *target_manifest,
                            tek_sc_depot_patch *patch) {
@@ -849,7 +849,7 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
     if (!ctx) {
       return dp_parse_err(TEK_SC_ERRC_aes_decryption);
     }
-    if (!EVP_DecryptInit_ex2(ctx.get(), EVP_aes_256_ecb(), depot_key, nullptr,
+    if (!EVP_DecryptInit_ex2(ctx.get(), EVP_aes_256_ecb(), depot_key->data, nullptr,
                              nullptr)) {
       return dp_parse_err(TEK_SC_ERRC_aes_decryption);
     }
@@ -864,7 +864,7 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
                              &last_block_len)) {
       return dp_parse_err(TEK_SC_ERRC_aes_decryption);
     }
-    if (!EVP_DecryptInit_ex2(ctx.get(), EVP_aes_256_cbc(), depot_key,
+    if (!EVP_DecryptInit_ex2(ctx.get(), EVP_aes_256_cbc(), depot_key->data,
                              decrypted_data.get(), nullptr)) {
       return dp_parse_err(TEK_SC_ERRC_aes_decryption);
     }

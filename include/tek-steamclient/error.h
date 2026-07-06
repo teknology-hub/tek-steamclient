@@ -89,6 +89,26 @@ enum tek_sc_errc {
   TEK_SC_ERRC_am_ws_dir,
   /// (14) Worker thread error.
   TEK_SC_ERRC_am_wt,
+  /// Failed to open cache database file.
+  TEK_SC_ERRC_cache_db_open,
+  /// Failed to create a cache database table.
+  TEK_SC_ERRC_cache_db_tbl_create,
+  /// Failed to drop cache database tables.
+  TEK_SC_ERRC_cache_db_tbl_drop,
+  /// Failed to query cache database table names.
+  TEK_SC_ERRC_cache_db_tbl_names,
+  /// Failed to create/open cache directory.
+  TEK_SC_ERRC_cache_dir_open,
+  /// Failed to get cache directory location.
+  TEK_SC_ERRC_cache_dir_path,
+  /// Failed to begin cache database transaction.
+  TEK_SC_ERRC_cache_trans_begin,
+  /// Failed to commit cache database transaction.
+  TEK_SC_ERRC_cache_trans_commit,
+  /// Failed to query cache database version.
+  TEK_SC_ERRC_cache_ver_query,
+  /// Failed to write cache database version.
+  TEK_SC_ERRC_cache_ver_write,
   /// (15) Failed to get PICS access token.
   TEK_SC_ERRC_cm_access_token,
   /// (16) PICS access token request has been denied.
@@ -162,6 +182,8 @@ enum tek_sc_errc {
   TEK_SC_ERRC_curle_init,
   /// (50) curl_multi_init() returned nullptr.
   TEK_SC_ERRC_curlm_init,
+  /// curl_global_init() failed.
+  TEK_SC_ERRC_curl_global_init,
   /// (51) curl_url() returned nullptr.
   TEK_SC_ERRC_curl_url,
   /// (52) Failed to deserialize depot delta.
@@ -232,6 +254,12 @@ enum tek_sc_errc {
   TEK_SC_ERRC_sp_unknown_comp,
   /// (85) Item installation is already up to date.
   TEK_SC_ERRC_up_to_date,
+  /// uv_async_init() failed.
+  TEK_SC_ERRC_uv_async_init,
+  /// uv_loop_init() failed.
+  TEK_SC_ERRC_uv_loop_init,
+  /// uv_thread_create() failed.
+  TEK_SC_ERRC_uv_thread_create,
   /// (86) Failed to deserialize verification cache.
   TEK_SC_ERRC_vc_deserialize,
   /// (87) Verification cache does not bind to the provided manifest.
@@ -297,10 +325,9 @@ enum tek_sc_err_io_type {
 /// @copydoc tek_sc_err_io_type
 typedef enum tek_sc_err_io_type tek_sc_err_io_type;
 
-/// TEK Steam Client error description structure.
-typedef struct tek_sc_err tek_sc_err;
-/// @copydoc tek_sc_err
-struct tek_sc_err {
+typedef struct tsc_res tek_sc_err; // remove after transition to tsc_res
+/// @copydoc tsc_res
+struct tsc_res {
   // Type of the error. Defines which fields are set.
   tek_sc_err_type type;
   /// Primary error code. Defines the outermost operation that has failed.
@@ -341,7 +368,7 @@ struct tek_sc_err_msgs {
 ///    Pointer to the error structure to examine.
 /// @return Value indicating whether @p err indicates success.
 [[gnu::nothrow, gnu::nonnull(1), gnu::access(read_only, 1)]]
-static inline bool tek_sc_err_success(const tek_sc_err *_Nonnull err) {
+static inline bool tek_sc_err_success(const tsc_res *_Nonnull err) {
   return err->primary == TEK_SC_ERRC_ok;
 }
 
@@ -355,14 +382,14 @@ extern "C" {
 ///    Pointer to the error structure to get messages for.
 /// @return A structure containing messages for the error structure fields. It
 ///    must be released with @ref tek_sc_err_release_msgs after use.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_only, 1)]]
-tek_sc_err_msgs tek_sc_err_get_msgs(const tek_sc_err *_Nonnull err);
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1)]]
+tek_sc_err_msgs tek_sc_err_get_msgs(const tsc_res *_Nonnull err);
 
 /// Release error messages.
 ///
 /// @param [in, out] err_msgs
 ///    Pointer to the error messages structure to release.
-[[gnu::TEK_SC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
 void tek_sc_err_release_msgs(tek_sc_err_msgs *_Nonnull err_msgs);
 
 #ifdef __cplusplus

@@ -1,4 +1,5 @@
 lib_src = files(
+  'cache.c',
   'cm_auth.cpp',
   'cm_core.cpp',
   'cm_pics.cpp',

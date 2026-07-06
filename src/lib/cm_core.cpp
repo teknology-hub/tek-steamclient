@@ -130,7 +130,7 @@ static tek_sc_err fetch_server_list(std::vector<cm_server> &cm_servers,
       "https://api.steampowered.com/ISteamDirectory/GetCMListForConnect/"
       "v1?cmtype=websockets&realm=steamglobal"};
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_URL, url.data());
-  curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_USERAGENT, TEK_SC_UA);
+  curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_USERAGENT, TSC_UA);
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_ACCEPT_ENCODING, "");
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_WRITEFUNCTION, tsc_curl_write);
   if (const auto curl_res{curl_easy_perform(curl_ctx.curl.get())};
@@ -254,8 +254,6 @@ void cm_conn::handle_connection(CURLcode code) {
           return;
         }
         ++num_conn_retries;
-        ctx.dirty_flags.fetch_or(static_cast<int>(dirty_flag::cm_servers),
-                                 std::memory_order::relaxed);
         ctx.cm_servers_iter = ctx.cm_servers.cbegin();
         cur_server = std::to_address(ctx.cm_servers_iter);
         auto url{std::format(std::locale::classic(), "wss://{}:{}/cmsocket/",
@@ -699,8 +697,6 @@ void cm_conn::connect(cb_func *connection_cb, long fetch_timeout_ms,
       connection_cb(&*this, &res, user_data);
       return;
     }
-    ctx.dirty_flags.fetch_or(static_cast<int>(dirty_flag::cm_servers),
-                             std::memory_order::relaxed);
     ctx.cm_servers_iter = ctx.cm_servers.cbegin();
     cur_server = std::to_address(ctx.cm_servers_iter);
   } else {
@@ -762,7 +758,7 @@ extern "C" {
 
 //===--- Create/destroy ---------------------------------------------------===//
 
-tek_sc_cm_client *tek_sc_cm_client_create(tek_sc_lib_ctx *lib_ctx,
+tek_sc_cm_client *tek_sc_cm_client_create(tsc_lib_ctx *lib_ctx,
                                           void *user_data) {
   return new (std::nothrow) tek_sc_cm_client(*lib_ctx, user_data);
 }

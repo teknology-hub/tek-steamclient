@@ -16,9 +16,9 @@
 
 #include "config.h"
 #include "os.h"
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
 #include "tek-steamclient/am.h"
-#endif // def TEK_SCB_AM
+#endif // def TSCB_AM
 #include "tek-steamclient/base.h"
 
 #include <locale.h>
@@ -44,12 +44,14 @@ int main(int argc, char *argv[]) {
       return num_cmds == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
     }
   }
-  tscl_g_ctx.lib_ctx = tek_sc_lib_init(true, true);
+  tsc_res init_res;
+  tscl_g_ctx.lib_ctx = tsc_lib_create(nullptr, nullptr, &init_res);
   if (!tscl_g_ctx.lib_ctx) {
-    fputs(tsc_gettext("Failed to initialize tek-steamclient library context\n"),
-          stderr);
+    tscl_print_err(&init_res);
     return EXIT_FAILURE;
   }
+  tsc_lib_destroy(tscl_g_ctx.lib_ctx);
+  return 0;
   int res;
   if (argc > 1) {
     for (int i = 0; i < num_cmds; i++) {
@@ -68,7 +70,7 @@ int main(int argc, char *argv[]) {
         // L18N: %s is the tek-steamclient library version string
         tsc_gettext(
             "tek-steamclient %s\nEnter \"help\" to list available commands\n"),
-        tek_sc_version());
+        tsc_version());
     for (tek_sc_os_char buf[256];;) {
       fputs("> ", stdout);
       if (!tscl_os_fgets(buf, sizeof buf / sizeof *buf)) {
@@ -169,14 +171,14 @@ int main(int argc, char *argv[]) {
         break;
       }
       tscl_run_cmd(&cmd);
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
       switch (cmd.type) {
       case TSCL_CMD_TYPE_s3c_sync_manifest:
         free((void *)cmd.s3c_sync_manifest.url);
         break;
       default:
       }
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
       if (atomic_load_explicit(&tscl_g_ctx.terminating, memory_order_relaxed)) {
         break;
       }
@@ -185,7 +187,7 @@ int main(int argc, char *argv[]) {
   res = EXIT_SUCCESS;
 cleanup:
   if (cmds) {
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
     for (int i = 0; i < num_cmds; i++) {
       auto const cmd = &cmds[i];
       switch (cmd->type) {
@@ -195,16 +197,16 @@ cleanup:
       default:
       }
     }
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
     free(cmds);
   }
-#ifdef TEK_SCB_AM
+#ifdef TSCB_AM
   if (tscl_g_ctx.am) {
     tek_sc_am_destroy(tscl_g_ctx.am);
   }
   free(tscl_g_ctx.am_path);
-#endif // def TEK_SCB_AM
-  tek_sc_lib_cleanup(tscl_g_ctx.lib_ctx);
+#endif // def TSCB_AM
+  tsc_lib_destroy(tscl_g_ctx.lib_ctx);
 #ifdef _WIN32
   atomic_store_explicit(&tscl_g_ctx.terminating, 0, memory_order_relaxed);
   tscl_os_futex_wake(&tscl_g_ctx.terminating);

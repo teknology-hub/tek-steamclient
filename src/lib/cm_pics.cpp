@@ -209,8 +209,10 @@ static bool handle_pat(cm_conn &conn, const MessageHeader &,
   for (const auto &app_token : payload.app_tokens()) {
     if (app_token.access_token()) {
       // Store the token into the cache
-      tek_sc_lib_add_pics_at(&conn.ctx, app_token.app_id(),
-                             app_token.access_token());
+      const auto app_id{app_token.app_id()};
+      const auto token{app_token.access_token()};
+      tsc_cache_pat_add(&conn.ctx, 1, &app_id,
+                             &token);
     }
     const auto app{
         std::ranges::find(apps, app_token.app_id(), &tek_sc_cm_pics_entry::id)};
@@ -442,7 +444,7 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
       curl_easy_setopt(ctx.curl.get(), CURLOPT_CONNECTTIMEOUT_MS, 16000L);
       curl_easy_setopt(ctx.curl.get(), CURLOPT_PIPEWAIT, 1L);
       curl_easy_setopt(ctx.curl.get(), CURLOPT_WRITEDATA, &ctx);
-      curl_easy_setopt(ctx.curl.get(), CURLOPT_USERAGENT, TEK_SC_UA);
+      curl_easy_setopt(ctx.curl.get(), CURLOPT_USERAGENT, TSC_UA);
       curl_easy_setopt(ctx.curl.get(), CURLOPT_PRIVATE, &ctx);
       curl_easy_setopt(ctx.curl.get(), CURLOPT_WRITEFUNCTION, tsc_curl_write);
     }

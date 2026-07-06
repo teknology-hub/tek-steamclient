@@ -36,9 +36,9 @@ extern "C" {
 /// @param timeout_ms
 ///    Timeout for the operation, in milliseconds.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
-tek_sc_err tek_sc_s3c_sync_manifest(tek_sc_lib_ctx *_Nonnull lib_ctx,
+tek_sc_err tek_sc_s3c_sync_manifest(tsc_lib_ctx *_Nonnull lib_ctx,
                                     const char *_Nonnull url, long timeout_ms);
 
 /// Remove specified tek-s3 server from library context's cache.
@@ -48,9 +48,9 @@ tek_sc_err tek_sc_s3c_sync_manifest(tek_sc_lib_ctx *_Nonnull lib_ctx,
 /// @param [in] url
 ///    tek-s3 server URL, e.g. "https://api.teknology-hub.com/s3", as a
 ///    null-terminated UTF-8 string.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
-void tek_sc_s3c_remove_server(tek_sc_lib_ctx *_Nonnull lib_ctx,
+void tek_sc_s3c_remove_server(tsc_lib_ctx *_Nonnull lib_ctx,
                               const char *_Nonnull url);
 
 /// Get URL of a tek-s3 server that can provide manifest request codes for
@@ -65,9 +65,9 @@ void tek_sc_s3c_remove_server(tek_sc_lib_ctx *_Nonnull lib_ctx,
 /// @return URL of a tek-s3 server, as a null-terminated UTF-8 string, if found
 ///    in library context's cache, otherwise `nullptr`. The pointer stays valid
 ///    until @p lib_ctx is destroyed, and should not be freed.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1)]]
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1)]]
 const char *_Nullable tek_sc_s3c_get_srv_for_mrc(
-    tek_sc_lib_ctx *_Nonnull lib_ctx, uint32_t app_id, uint32_t depot_id);
+    tsc_lib_ctx *_Nonnull lib_ctx, uint32_t app_id, uint32_t depot_id);
 
 /// Get manifest request code from a tek-s3 server.
 ///
@@ -78,7 +78,7 @@ const char *_Nullable tek_sc_s3c_get_srv_for_mrc(
 ///    Timeout for the operation, in milliseconds.
 /// @param [in, out] data
 ///    Pointer to the request/response data.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 3), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_only, 1),
   gnu::access(read_write, 3), gnu::null_terminated_string_arg(1)]]
 void tek_sc_s3c_get_mrc(const char *_Nonnull url, long timeout_ms,
                         tek_sc_cm_data_mrc *_Nonnull data);
@@ -95,11 +95,11 @@ void tek_sc_s3c_get_mrc(const char *_Nonnull url, long timeout_ms,
 /// @param [out] key
 ///    Address of variable that receives decryption key on success.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 4), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_only, 1),
   gnu::access(write_only, 4), gnu::null_terminated_string_arg(1)]]
 tek_sc_err tek_sc_s3c_get_depot_key(const char *_Nonnull url, long timeout_ms,
                                     uint32_t depot_id,
-                                    tek_sc_aes256_key _Nonnull key);
+                                    tsc_aes256_key *_Nonnull key);
 
 /// Get PICS access token from a tek-s3 server.
 ///
@@ -113,7 +113,7 @@ tek_sc_err tek_sc_s3c_get_depot_key(const char *_Nonnull url, long timeout_ms,
 /// @param [out] token
 ///    Address of variable that receives access token on success.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 4), gnu::access(read_only, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_only, 1),
   gnu::access(write_only, 4), gnu::null_terminated_string_arg(1)]]
 tek_sc_err tek_sc_s3c_get_pics_at(const char *_Nonnull url, long timeout_ms,
                                   uint32_t app_id, uint64_t *_Nonnull token);
@@ -129,9 +129,9 @@ tek_sc_err tek_sc_s3c_get_pics_at(const char *_Nonnull url, long timeout_ms,
 ///    independently.
 /// @param [in, out] data
 ///    Pointer to the request/response data.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
   gnu::access(read_write, 3)]]
-void tek_sc_s3c_ctx_get_mrc(tek_sc_lib_ctx *_Nonnull lib_ctx, long timeout_ms,
+void tek_sc_s3c_ctx_get_mrc(tsc_lib_ctx *_Nonnull lib_ctx, long timeout_ms,
                             tek_sc_cm_data_mrc *_Nonnull data);
 
 /// Get depot decryption key from tek-s3u servers known by speicifed library
@@ -148,11 +148,11 @@ void tek_sc_s3c_ctx_get_mrc(tek_sc_lib_ctx *_Nonnull lib_ctx, long timeout_ms,
 /// @param [out] key
 ///    Address of variable that receives decryption key on success.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 4), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_write, 1),
   gnu::access(read_write, 4)]]
-tek_sc_err tek_sc_s3c_ctx_get_depot_key(tek_sc_lib_ctx *_Nonnull lib_ctx,
+tek_sc_err tek_sc_s3c_ctx_get_depot_key(tsc_lib_ctx *_Nonnull lib_ctx,
                                         long timeout_ms, uint32_t depot_id,
-                                        tek_sc_aes256_key _Nonnull key);
+                                        tsc_aes256_key *_Nonnull key);
 
 /// Get PICS access token from tek-s3u servers known by speicifed library
 ///    context. This function may try every available tek-s3u server until it
@@ -168,9 +168,9 @@ tek_sc_err tek_sc_s3c_ctx_get_depot_key(tek_sc_lib_ctx *_Nonnull lib_ctx,
 /// @param [out] token
 ///    Address of variable that receives access token on success.
 /// @return A @ref tek_sc_err indicating the result of operation.
-[[gnu::TEK_SC_API, gnu::nonnull(1, 4), gnu::access(read_write, 1),
+[[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_write, 1),
   gnu::access(read_write, 4)]]
-tek_sc_err tek_sc_s3c_ctx_get_pics_at(tek_sc_lib_ctx *_Nonnull lib_ctx,
+tek_sc_err tek_sc_s3c_ctx_get_pics_at(tsc_lib_ctx *_Nonnull lib_ctx,
                                       long timeout_ms, uint32_t app_id,
                                       uint64_t *_Nonnull token);
 

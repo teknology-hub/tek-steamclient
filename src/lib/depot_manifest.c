@@ -50,7 +50,7 @@ struct tscp_sdm_hdr {
   /// Total number of directory entries in the manifest.
   int32_t num_dirs;
   /// ID of Steam item that the manifest belongs to.
-  tek_sc_item_id item_id;
+  tsc_item_id item_id;
   /// ID of the manifest.
   uint64_t id;
   /// Total on-disk size of all files listed in the manifest, in bytes.

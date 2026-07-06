@@ -143,7 +143,7 @@ static size_t tscp_sp_curl_write_multi(char *_Nonnull buf, size_t, size_t size,
 
 tek_sc_sp_multi_dlr *
 tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
-                           const tek_sc_aes256_key decryption_key,
+                           const tsc_aes256_key *decryption_key,
                            tek_sc_err *err) {
   if (desc->num_threads > desc->num_srvs) {
     desc->num_threads = desc->num_srvs;
@@ -151,13 +151,13 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
   const int srvs_per_thread =
       (desc->num_srvs + desc->num_threads - 1) / desc->num_threads;
   desc->num_threads = (desc->num_srvs + srvs_per_thread - 1) / srvs_per_thread;
-  desc->num_reqs_per_thread = srvs_per_thread * TEK_SCB_CHUNKS_PER_SRV;
+  desc->num_reqs_per_thread = srvs_per_thread * TSCB_CHUNKS_PER_SRV;
   desc->num_reqs_last_thread =
-      (desc->num_srvs % srvs_per_thread) * TEK_SCB_CHUNKS_PER_SRV;
+      (desc->num_srvs % srvs_per_thread) * TSCB_CHUNKS_PER_SRV;
   if (!desc->num_reqs_last_thread) {
     desc->num_reqs_last_thread = desc->num_reqs_per_thread;
   }
-  const int num_insts = desc->num_srvs * TEK_SCB_CHUNKS_PER_SRV;
+  const int num_insts = desc->num_srvs * TSCB_CHUNKS_PER_SRV;
   tek_sc_sp_multi_dlr *dlr =
       malloc(sizeof *dlr + (sizeof *dlr->thrd_ctxs * desc->num_threads) +
              (sizeof(tscp_sp_dlr_inst) * num_insts));
@@ -176,7 +176,7 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
   for (int i = 0, srv_ind = 0; i < num_insts; ++i) {
     auto const inst = &insts[i];
     if (i) {
-      if (i % TEK_SCB_CHUNKS_PER_SRV == 0) {
+      if (i % TSCB_CHUNKS_PER_SRV == 0) {
         ++srv_ind;
       }
       inst->curl = curl_easy_duphandle(insts[i - 1].curl);
@@ -196,7 +196,7 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
       curl_easy_setopt(inst->curl, CURLOPT_TIMEOUT_MS, 180000L);
       curl_easy_setopt(inst->curl, CURLOPT_CONNECTTIMEOUT_MS, 16000L);
       curl_easy_setopt(inst->curl, CURLOPT_PIPEWAIT, 1L);
-      curl_easy_setopt(inst->curl, CURLOPT_USERAGENT, TEK_SC_UA);
+      curl_easy_setopt(inst->curl, CURLOPT_USERAGENT, TSC_UA);
       curl_easy_setopt(inst->curl, CURLOPT_WRITEFUNCTION,
                        tscp_sp_curl_write_multi);
     }
@@ -246,15 +246,14 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
       goto cleanup_insts;
     }
     curl_multi_setopt(thrd_ctx->curlm, CURLMOPT_MAX_HOST_CONNECTIONS,
-                      (long)TEK_SCB_CHUNKS_PER_SRV);
-    thrd_ctx->insts = &insts[i * srvs_per_thread * TEK_SCB_CHUNKS_PER_SRV];
-    thrd_ctx->num_insts = srvs_per_thread * TEK_SCB_CHUNKS_PER_SRV;
+                      (long)TSCB_CHUNKS_PER_SRV);
+    thrd_ctx->insts = &insts[i * srvs_per_thread * TSCB_CHUNKS_PER_SRV];
+    thrd_ctx->num_insts = srvs_per_thread * TSCB_CHUNKS_PER_SRV;
     thrd_ctx->num_active = 0;
     thrd_ctx->num_running = 0;
     thrd_ctx->timedout = 0;
     thrd_ctx->dec_ctx.flags = 0;
-    thrd_ctx->dec_ctx.decryption_key =
-        (const tek_sc_aes256_key *)decryption_key;
+    thrd_ctx->dec_ctx.decryption_key = decryption_key;
   }
   dlr->thrd_ctxs[desc->num_threads - 1].num_insts = desc->num_reqs_last_thread;
   pthread_mutex_init(&dlr->auth_token_mtx, nullptr);
@@ -280,7 +279,7 @@ void tek_sc_sp_multi_dlr_destroy(tek_sc_sp_multi_dlr *_Nonnull dlr) {
     tsci_chunk_dec_ctx_free(&thrd_ctx->dec_ctx);
   }
   auto const insts = (tscp_sp_dlr_inst *)(dlr->thrd_ctxs + num_threads);
-  const int num_insts = dlr->desc->num_srvs * TEK_SCB_CHUNKS_PER_SRV;
+  const int num_insts = dlr->desc->num_srvs * TSCB_CHUNKS_PER_SRV;
   for (int i = 0; i < num_insts; ++i) {
     auto const inst = &insts[i];
     curl_easy_cleanup(inst->curl);

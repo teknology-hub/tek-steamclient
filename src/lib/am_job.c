@@ -23,9 +23,9 @@
 #include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
 #include "tek-steamclient/sp.h"
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
 #include "tek-steamclient/s3c.h"
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
 
 #include <inttypes.h>
 #include <pthread.h>
@@ -190,9 +190,9 @@ static void tscp_am_sp_handle_progress_dp(void *_Nonnull data, int current,
   gnu::access(write_only, 3)]]
 static tek_sc_err tscp_am_get_depot_key(tek_sc_am *_Nonnull am,
                                         tsci_am_item_desc *_Nonnull desc,
-                                        tek_sc_aes256_key _Nonnull key) {
+                                        tsc_aes256_key *_Nonnull key) {
   auto const item_id = &desc->desc.id;
-  if (tek_sc_lib_get_depot_key(am->lib_ctx, item_id->depot_id, key)) {
+  if (tsc_cache_dk_get(am->lib_ctx, item_id->depot_id, key)) {
     return tsc_err_ok();
   }
   auto const job = &desc->desc.job;
@@ -204,7 +204,7 @@ static tek_sc_err tscp_am_get_depot_key(tek_sc_am *_Nonnull am,
     }
   }
   /// Get depot decryption key
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
   auto const res =
       tek_sc_s3c_ctx_get_depot_key(am->lib_ctx, 8000, item_id->depot_id, key);
   if (tek_sc_err_success(&res)) {
@@ -212,7 +212,7 @@ static tek_sc_err tscp_am_get_depot_key(tek_sc_am *_Nonnull am,
   } else if (!tscp_am_s3_not_found(&res)) {
     return res;
   } else
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
   {
     auto const res = tsci_am_get_depot_key(am, item_id);
     if (!tek_sc_err_success(&res)) {
@@ -222,7 +222,7 @@ static tek_sc_err tscp_am_get_depot_key(tek_sc_am *_Nonnull am,
         TEK_SC_AM_JOB_STATE_pause_pending) {
       return tsc_err_basic(TEK_SC_ERRC_paused);
     }
-    return tek_sc_lib_get_depot_key(am->lib_ctx, item_id->depot_id, key)
+    return tsc_cache_dk_get(am->lib_ctx, item_id->depot_id, key)
                ? tsc_err_ok()
                : tsc_err_basic(TEK_SC_ERRC_depot_key_not_found);
   }
@@ -344,8 +344,8 @@ tscp_am_load_manifest(tek_sc_am *_Nonnull am, tsci_am_item_desc *_Nonnull desc,
       return tsc_err_basic(TEK_SC_ERRC_paused);
     }
   }
-  tek_sc_aes256_key key;
-  auto res = tscp_am_get_depot_key(am, desc, key);
+  tsc_aes256_key key;
+  auto res = tscp_am_get_depot_key(am, desc, &key);
   if (!tek_sc_err_success(&res)) {
     return res;
   }
@@ -358,7 +358,7 @@ tscp_am_load_manifest(tek_sc_am *_Nonnull am, tsci_am_item_desc *_Nonnull desc,
   sp_common->cm_client = am->cm_client;
   sp_ctx.data.manifest_id = manifest_id;
 // Get manifest request code
-#ifdef TEK_SCB_S3C
+#ifdef TSCB_S3C
   tek_sc_cm_data_mrc data_mrc = {.app_id = item_id->app_id,
                                  .depot_id = item_id->depot_id,
                                  .manifest_id = manifest_id};
@@ -368,7 +368,7 @@ tscp_am_load_manifest(tek_sc_am *_Nonnull am, tsci_am_item_desc *_Nonnull desc,
   } else if (!tscp_am_s3_not_found(&data_mrc.result)) {
     return data_mrc.result;
   } else
-#endif // def TEK_SCB_S3C
+#endif // def TSCB_S3C
   {
     auto const res =
         tsci_am_get_mrc(am, item_id, manifest_id, &sp_ctx.data.request_code);
@@ -394,7 +394,7 @@ tscp_am_load_manifest(tek_sc_am *_Nonnull am, tsci_am_item_desc *_Nonnull desc,
     return res;
   }
   // Parse downloaded file
-  res = tek_sc_dm_parse(sp_common->data, sp_common->data_size, key, manifest);
+  res = tek_sc_dm_parse(sp_common->data, sp_common->data_size, &key, manifest);
   free(sp_common->data);
   if (!tek_sc_err_success(&res)) {
     return res;
@@ -513,8 +513,8 @@ static tek_sc_err tscp_am_load_patch(tek_sc_am *_Nonnull am,
       return tsc_err_basic(TEK_SC_ERRC_paused);
     }
   }
-  tek_sc_aes256_key key;
-  auto res = tscp_am_get_depot_key(am, desc, key);
+  tsc_aes256_key key;
+  auto res = tscp_am_get_depot_key(am, desc, &key);
   if (!tek_sc_err_success(&res)) {
     return res;
   }
@@ -541,7 +541,7 @@ static tek_sc_err tscp_am_load_patch(tek_sc_am *_Nonnull am,
     return res;
   }
   // Parse downloaded file
-  res = tek_sc_dp_parse(sp_common->data, sp_common->data_size, key,
+  res = tek_sc_dp_parse(sp_common->data, sp_common->data_size, &key,
                         &ctx->source_manifest, &ctx->target_manifest,
                         &ctx->patch);
   free(sp_common->data);
@@ -590,7 +590,7 @@ void tsci_am_job_finish_dir(tek_sc_dd_dir *dir) {
 
 //===-- Public functions --------------------------------------------------===//
 
-tek_sc_err tek_sc_am_create_job(tek_sc_am *am, const tek_sc_item_id *item_id,
+tek_sc_err tek_sc_am_create_job(tek_sc_am *am, const tsc_item_id *item_id,
                                 uint64_t manifest_id, bool force_verify,
                                 tek_sc_am_item_desc **item_desc) {
   pthread_mutex_lock(&am->item_descs_mtx);
@@ -953,8 +953,8 @@ tek_sc_err tek_sc_am_run_job(tek_sc_am *am, tek_sc_am_item_desc *item_desc,
   }
   if (ctx.delta.stage == TEK_SC_DD_STAGE_downloading) {
     // Make sure depot decryption key is present in the cache
-    tek_sc_aes256_key key;
-    res = tscp_am_get_depot_key(am, desc, key);
+    tsc_aes256_key key;
+    res = tscp_am_get_depot_key(am, desc, &key);
     if (!tek_sc_err_success(&res)) {
       return res;
     }

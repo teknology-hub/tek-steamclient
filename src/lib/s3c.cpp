@@ -24,7 +24,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -113,7 +112,7 @@ struct bmanifest_depot_key {
   /// ID of the depot.
   std::int32_t id;
   /// Decryption key for the depot.
-  tek_sc_aes256_key key;
+  tsc_aes256_key key;
 };
 
 //===-- Private functions -------------------------------------------------===//
@@ -187,8 +186,6 @@ static bool parse_manifest_json(lib_ctx &ctx, const std::string_view &url,
   if (doc.HasParseError() || !doc.IsObject()) {
     return false;
   }
-  ctx.dirty_flags.fetch_or(static_cast<int>(dirty_flag::s3),
-                           std::memory_order::relaxed);
   std::unique_lock lock{ctx.s3_mtx};
   const auto srv_it{std::ranges::find(ctx.s3_servers, url, &server::url)};
   if (srv_it != ctx.s3_servers.end()) {
@@ -232,7 +229,7 @@ static bool parse_manifest_json(lib_ctx &ctx, const std::string_view &url,
   }
   std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
       nullptr, sqlite3_finalize};
-  const auto db{ctx.cache.get()};
+  const auto db{ctx.cache};
   const bool savepoint_created{
       sqlite3_exec(db, "SAVEPOINT s3", nullptr, nullptr, nullptr) == SQLITE_OK};
   if (savepoint_created) {
@@ -301,10 +298,10 @@ static bool parse_manifest_json(lib_ctx &ctx, const std::string_view &url,
             std::errc{}) {
           continue;
         }
-        tek_sc_aes256_key key;
-        tsci_u_base64_decode(value.GetString(), 44, key);
+        tsc_aes256_key key;
+        tsci_u_base64_decode(value.GetString(), 44, key.data);
         sqlite3_bind_int(stmt.get(), 1, static_cast<int>(depot_id));
-        sqlite3_bind_blob(stmt.get(), 2, key, sizeof key, SQLITE_STATIC);
+        sqlite3_bind_blob(stmt.get(), 2, &key, sizeof key, SQLITE_STATIC);
         sqlite3_step(stmt.get());
         sqlite3_reset(stmt.get());
         sqlite3_clear_bindings(stmt.get());
@@ -357,8 +354,6 @@ static tek_sc_errc parse_manifest_bin(lib_ctx &ctx, const std::string_view &url,
       }) != hdr.num_depots) {
     return TEK_SC_ERRC_invalid_data;
   }
-  ctx.dirty_flags.fetch_or(static_cast<int>(dirty_flag::s3),
-                           std::memory_order::relaxed);
   std::unique_lock lock{ctx.s3_mtx};
   const auto srv_it{std::ranges::find(ctx.s3_servers, url, &server::url)};
   if (srv_it != ctx.s3_servers.end()) {
@@ -392,7 +387,7 @@ static tek_sc_errc parse_manifest_bin(lib_ctx &ctx, const std::string_view &url,
                      : std::to_address(srv_it)};
   std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt{
       nullptr, sqlite3_finalize};
-  const auto db{ctx.cache.get()};
+  const auto db{ctx.cache};
   const bool savepoint_created{
       sqlite3_exec(db, "SAVEPOINT s3", nullptr, nullptr, nullptr) == SQLITE_OK};
   if (savepoint_created) {
@@ -436,7 +431,7 @@ static tek_sc_errc parse_manifest_bin(lib_ctx &ctx, const std::string_view &url,
       stmt.reset(stmt_ptr);
       for (const auto &dk : depot_keys) {
         sqlite3_bind_int(stmt.get(), 1, static_cast<int>(dk.id));
-        sqlite3_bind_blob(stmt.get(), 2, dk.key, sizeof dk.key, SQLITE_STATIC);
+        sqlite3_bind_blob(stmt.get(), 2, &dk.key, sizeof dk.key, SQLITE_STATIC);
         sqlite3_step(stmt.get());
         sqlite3_reset(stmt.get());
         sqlite3_clear_bindings(stmt.get());
@@ -459,7 +454,7 @@ using namespace tek::steamclient::s3c;
 
 extern "C" {
 
-tek_sc_err tek_sc_s3c_sync_manifest(tek_sc_lib_ctx *lib_ctx, const char *url,
+tek_sc_err tek_sc_s3c_sync_manifest(tsc_lib_ctx *lib_ctx, const char *url,
                                     long timeout_ms) {
   if (const std::scoped_lock lock{lib_ctx->s3_mtx};
       std::ranges::contains(lib_ctx->s3u_servers, url)) {
@@ -482,7 +477,7 @@ tek_sc_err tek_sc_s3c_sync_manifest(tek_sc_lib_ctx *lib_ctx, const char *url,
   const std::string_view url_view{url};
   auto req_url{std::string{url_view}.append("/manifest-bin")};
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_URL, req_url.data());
-  curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_USERAGENT, TEK_SC_UA);
+  curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_USERAGENT, TSC_UA);
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_ACCEPT_ENCODING, "");
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_WRITEFUNCTION,
                    tsc_curl_write_manifest);
@@ -567,7 +562,7 @@ process_json_manifest:
              : tsc_err_sub(TEK_SC_ERRC_s3c_manifest, TEK_SC_ERRC_json_parse);
 }
 
-void tek_sc_s3c_remove_server(tek_sc_lib_ctx *lib_ctx, const char *url) {
+void tek_sc_s3c_remove_server(tsc_lib_ctx *lib_ctx, const char *url) {
   const std::string_view url_view{url};
   const std::scoped_lock lock{lib_ctx->s3_mtx};
   std::erase(lib_ctx->s3u_servers, url_view);
@@ -591,7 +586,7 @@ void tek_sc_s3c_remove_server(tek_sc_lib_ctx *lib_ctx, const char *url) {
   lib_ctx->s3_servers.erase(srv_it);
 }
 
-const char *tek_sc_s3c_get_srv_for_mrc(tek_sc_lib_ctx *lib_ctx, uint32_t app_id,
+const char *tek_sc_s3c_get_srv_for_mrc(tsc_lib_ctx *lib_ctx, uint32_t app_id,
                                        uint32_t depot_id) {
   const std::scoped_lock lock{lib_ctx->s3_mtx};
   if (!lib_ctx->s3u_servers.empty()) {
@@ -640,7 +635,7 @@ void tek_sc_s3c_get_mrc(const char *url, long timeout_ms,
       std::locale::classic(), "{}/mrc?app_id={}&depot_id={}&manifest_id={}",
       url, data->app_id, data->depot_id, data->manifest_id)};
   curl_easy_setopt(curl.get(), CURLOPT_URL, req_url.data());
-  curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, TEK_SC_UA);
+  curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, TSC_UA);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, tsc_curl_write_buf);
   auto res{curl_easy_perform(curl.get())};
   switch (res) {
@@ -690,7 +685,7 @@ void tek_sc_s3c_get_mrc(const char *url, long timeout_ms,
 }
 
 tek_sc_err tek_sc_s3c_get_depot_key(const char *url, long timeout_ms,
-                                    uint32_t depot_id, tek_sc_aes256_key key) {
+                                    uint32_t depot_id, tsc_aes256_key *key) {
   std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl{curl_easy_init(),
                                                            curl_easy_cleanup};
   if (!curl) {
@@ -707,7 +702,7 @@ tek_sc_err tek_sc_s3c_get_depot_key(const char *url, long timeout_ms,
   const auto req_url{std::format(std::locale::classic(),
                                  "{}/depot_key?depot_id={}", url, depot_id)};
   curl_easy_setopt(curl.get(), CURLOPT_URL, req_url.data());
-  curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, TEK_SC_UA);
+  curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, TSC_UA);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, tsc_curl_write_buf);
   auto res{curl_easy_perform(curl.get())};
   switch (res) {
@@ -744,7 +739,7 @@ tek_sc_err tek_sc_s3c_get_depot_key(const char *url, long timeout_ms,
     return tsc_err_sub(TEK_SC_ERRC_s3c_depot_key, TEK_SC_ERRC_invalid_data);
   };
   curl.reset();
-  tsci_u_base64_decode(buf.data(), buf.size(), key);
+  tsci_u_base64_decode(buf.data(), buf.size(), key->data);
   return tsc_err_ok();
 }
 
@@ -766,7 +761,7 @@ tek_sc_err tek_sc_s3c_get_pics_at(const char *url, long timeout_ms,
   const auto req_url{
       std::format(std::locale::classic(), "{}/pics_at?app_id={}", url, app_id)};
   curl_easy_setopt(curl.get(), CURLOPT_URL, req_url.data());
-  curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, TEK_SC_UA);
+  curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, TSC_UA);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, tsc_curl_write_buf);
   auto res{curl_easy_perform(curl.get())};
   switch (res) {
@@ -811,7 +806,7 @@ tek_sc_err tek_sc_s3c_get_pics_at(const char *url, long timeout_ms,
   return tsc_err_ok();
 }
 
-void tek_sc_s3c_ctx_get_mrc(tek_sc_lib_ctx *lib_ctx, long timeout_ms,
+void tek_sc_s3c_ctx_get_mrc(tsc_lib_ctx *lib_ctx, long timeout_ms,
                             tek_sc_cm_data_mrc *data) {
   data->result = tsc_err_ok();
   const std::scoped_lock lock{lib_ctx->s3_mtx};
@@ -857,9 +852,9 @@ void tek_sc_s3c_ctx_get_mrc(tek_sc_lib_ctx *lib_ctx, long timeout_ms,
   }
 }
 
-tek_sc_err tek_sc_s3c_ctx_get_depot_key(tek_sc_lib_ctx *lib_ctx,
+tek_sc_err tek_sc_s3c_ctx_get_depot_key(tsc_lib_ctx *lib_ctx,
                                         long timeout_ms, uint32_t depot_id,
-                                        tek_sc_aes256_key key) {
+                                        tsc_aes256_key *key) {
   tek_sc_err res;
   const std::scoped_lock lock{lib_ctx->s3_mtx};
   if (lib_ctx->s3u_servers.empty()) {
@@ -869,7 +864,7 @@ tek_sc_err tek_sc_s3c_ctx_get_depot_key(tek_sc_lib_ctx *lib_ctx,
     res = tek_sc_s3c_get_depot_key(lib_ctx->s3u_servers_it->data(), timeout_ms,
                                    depot_id, key);
     if (tek_sc_err_success(&res)) {
-      tek_sc_lib_add_depot_key(lib_ctx, depot_id, key);
+      tsc_cache_dk_add(lib_ctx, 1, &depot_id, key);
       return res;
     }
     if (++lib_ctx->s3u_servers_it == lib_ctx->s3u_servers.cend()) {
@@ -884,7 +879,7 @@ tek_sc_err tek_sc_s3c_ctx_get_depot_key(tek_sc_lib_ctx *lib_ctx,
   return res;
 }
 
-tek_sc_err tek_sc_s3c_ctx_get_pics_at(tek_sc_lib_ctx *lib_ctx, long timeout_ms,
+tek_sc_err tek_sc_s3c_ctx_get_pics_at(tsc_lib_ctx *lib_ctx, long timeout_ms,
                                       uint32_t app_id, uint64_t *token) {
   tek_sc_err res;
   const std::scoped_lock lock{lib_ctx->s3_mtx};
@@ -895,7 +890,7 @@ tek_sc_err tek_sc_s3c_ctx_get_pics_at(tek_sc_lib_ctx *lib_ctx, long timeout_ms,
     res = tek_sc_s3c_get_pics_at(lib_ctx->s3u_servers_it->data(), timeout_ms,
                                  app_id, token);
     if (tek_sc_err_success(&res)) {
-      tek_sc_lib_add_pics_at(lib_ctx, app_id, *token);
+      tsc_cache_pat_add(lib_ctx, 1, &app_id, token);
       return res;
     }
     if (++lib_ctx->s3u_servers_it == lib_ctx->s3u_servers.cend()) {

@@ -208,7 +208,7 @@ static bool handle_basvc(cm_conn &conn, const MessageHeader &header,
   actx->polling_interval = payload.interval() * 1000;
   actx->steam_id = payload.steam_id();
   // Schedule the first status request
-  if (uv_timer_init(&conn.ctx.loop, &actx->status_timer.timer) != 0) {
+  if (uv_timer_init(conn.ctx.loop, &actx->status_timer.timer) != 0) {
     release_auth_ctx(conn);
     auto data_ap{auth_data_errc(TEK_SC_ERRC_mem_alloc)};
     cb(&conn, &data_ap, conn.user_data);
@@ -284,7 +284,7 @@ static bool handle_basvq(cm_conn &conn, const MessageHeader &,
   actx->request_id = payload.request_id();
   actx->polling_interval = payload.interval() * 1000;
   // Schedule the first status request
-  if (uv_timer_init(&conn.ctx.loop, &actx->status_timer.timer) != 0) {
+  if (uv_timer_init(conn.ctx.loop, &actx->status_timer.timer) != 0) {
     release_auth_ctx(conn);
     auto data_ap{auth_data_errc(TEK_SC_ERRC_mem_alloc)};
     cb(&conn, &data_ap, conn.user_data);
