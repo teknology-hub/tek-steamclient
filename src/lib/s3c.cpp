@@ -19,7 +19,7 @@
 #include "lib_ctx.hpp"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cache.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "utils.h"
 #include "zlib_api.h"
 
@@ -325,17 +325,17 @@ static bool parse_manifest_json(lib_ctx &ctx, const std::string_view &url,
 /// @param [in, out] data
 ///    Buffer storing downloaded manifest data.
 /// @return Error code indicating the result of parsing.
-static tek_sc_errc parse_manifest_bin(lib_ctx &ctx, const std::string_view &url,
-                                      curl_off_t last_mod,
-                                      std::vector<unsigned char> &data) {
+static tsc_status parse_manifest_bin(lib_ctx &ctx, const std::string_view &url,
+                                     curl_off_t last_mod,
+                                     std::vector<unsigned char> &data) {
   if (data.size() < sizeof(bmanifest_hdr)) {
-    return TEK_SC_ERRC_invalid_data;
+    return TSC_STATUS_invalid_data;
   }
   const auto &hdr{*reinterpret_cast<const bmanifest_hdr *>(data.data())};
   if (hdr.crc != tsci_z_crc32(tsci_z_crc32(0, nullptr, 0),
                               &data[sizeof hdr.crc],
                               data.size() - sizeof hdr.crc)) {
-    return TEK_SC_ERRC_crc_mismatch;
+    return TSC_STATUS_crc_mismatch;
   }
   const std::span apps{
       reinterpret_cast<const bmanifest_app *>(&hdr + 1),
@@ -348,12 +348,12 @@ static tek_sc_errc parse_manifest_bin(lib_ctx &ctx, const std::string_view &url,
   if (static_cast<std::size_t>(reinterpret_cast<const unsigned char *>(
                                    std::to_address(depot_keys.end())) -
                                data.data()) > data.size()) {
-    return TEK_SC_ERRC_invalid_data;
+    return TSC_STATUS_invalid_data;
   }
   if (std::ranges::fold_left(apps, 0, [](int acc, const auto &app) {
         return acc + app.num_depots;
       }) != hdr.num_depots) {
-    return TEK_SC_ERRC_invalid_data;
+    return TSC_STATUS_invalid_data;
   }
   std::unique_lock lock{ctx.s3_mtx};
   const auto srv_it{std::ranges::find(ctx.s3_servers, url, &server::url)};
@@ -380,7 +380,7 @@ static tek_sc_errc parse_manifest_bin(lib_ctx &ctx, const std::string_view &url,
     }
     ctx.s3u_servers.emplace_back(std::string{url});
     ctx.s3u_servers_it = ctx.s3u_servers.cbegin();
-    return TEK_SC_ERRC_ok;
+    return TSC_STATUS_ok;
   }
   const auto srv{srv_it == ctx.s3_servers.end()
                      ? &ctx.s3_servers.emplace_back(
@@ -441,7 +441,7 @@ static tek_sc_errc parse_manifest_bin(lib_ctx &ctx, const std::string_view &url,
     stmt.reset();
     sqlite3_exec(db, "RELEASE s3", nullptr, nullptr, nullptr);
   }
-  return TEK_SC_ERRC_ok;
+  return TSC_STATUS_ok;
 }
 
 } // namespace
@@ -455,15 +455,15 @@ using namespace tek::steamclient::s3c;
 
 extern "C" {
 
-tek_sc_err tek_sc_s3c_sync_manifest(tsc_lib_ctx *lib_ctx, const char *url,
-                                    long timeout_ms) {
+tsc_res tek_sc_s3c_sync_manifest(tsc_lib_ctx *lib_ctx, const char *url,
+                                 long timeout_ms) {
   if (const std::scoped_lock lock{lib_ctx->s3_mtx};
       std::ranges::contains(lib_ctx->s3u_servers, url)) {
-    return tsc_err_ok();
+    return tsc_mkres_ok();
   }
   tsc_curl_ctx curl_ctx;
   if (!curl_ctx.curl) {
-    return tsc_err_sub(TEK_SC_ERRC_s3c_manifest, TEK_SC_ERRC_curle_init);
+    return tsc_mkres_sub(TSC_STATUS_s3c_manifest, TSC_STATUS_curle_init);
   }
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_TIMECONDITION,
                    CURL_TIMECOND_IFMODSINCE);
@@ -509,13 +509,13 @@ tek_sc_err tek_sc_s3c_sync_manifest(tsc_lib_ctx *lib_ctx, const char *url,
     curl_easy_getinfo(curl_ctx.curl.get(), CURLINFO_CONDITION_UNMET,
                       &cond_unmet);
     if (cond_unmet) {
-      return tsc_err_ok();
+      return tsc_mkres_ok();
     }
     curl_off_t last_mod;
     curl_easy_getinfo(curl_ctx.curl.get(), CURLINFO_FILETIME_T, &last_mod);
     if (parse_manifest_bin(*lib_ctx, url_view, last_mod, curl_ctx.buf) ==
-        TEK_SC_ERRC_ok) {
-      return tsc_err_ok();
+        TSC_STATUS_ok) {
+      return tsc_mkres_ok();
     }
     curl_ctx.buf.clear();
     req_url = std::string{url_view}.append("/manifest");
@@ -535,32 +535,36 @@ tek_sc_err tek_sc_s3c_sync_manifest(tsc_lib_ctx *lib_ctx, const char *url,
   }
 process_json_manifest:
   if (res != CURLE_OK) {
-    const auto url_buf{
-        reinterpret_cast<char *>(std::malloc(req_url.length() + 1))};
-    if (url_buf) {
-      std::ranges::copy(req_url.begin(), req_url.end() + 1, url_buf);
-    }
     long status{};
     if (res == CURLE_HTTP_RETURNED_ERROR) {
       curl_easy_getinfo(curl_ctx.curl.get(), CURLINFO_RESPONSE_CODE, &status);
     }
-    return {.type = TEK_SC_ERR_TYPE_curle,
-            .primary = TEK_SC_ERRC_s3c_manifest,
-            .auxiliary = res,
-            .extra = static_cast<int>(status),
-            .uri = url_buf};
+    const auto inner{reinterpret_cast<tsc_res *>(
+        std::malloc(sizeof(tsc_res) + req_url.length() + 1))};
+    if (inner) {
+      const auto url_buf{reinterpret_cast<char *>(&inner[1])};
+      std::ranges::copy(req_url.cbegin(), req_url.cend() + 1, url_buf);
+      *inner = {.curle = {.type = TSC_RES_TYPE_curle,
+                          .errc = res,
+                          .http_status = static_cast<int>(status),
+                          .url = url_buf},
+                .inner{}};
+    }
+    return {.status = {.type = TSC_RES_TYPE_status,
+                       .status = TSC_STATUS_s3c_manifest},
+            .inner = inner};
   }
   long cond_unmet{};
   curl_easy_getinfo(curl_ctx.curl.get(), CURLINFO_CONDITION_UNMET, &cond_unmet);
   if (cond_unmet) {
-    return tsc_err_ok();
+    return tsc_mkres_ok();
   }
   curl_off_t last_mod;
   curl_easy_getinfo(curl_ctx.curl.get(), CURLINFO_FILETIME_T, &last_mod);
   curl_ctx.curl.reset();
   return parse_manifest_json(*lib_ctx, url_view, last_mod, curl_ctx.buf)
-             ? tsc_err_ok()
-             : tsc_err_sub(TEK_SC_ERRC_s3c_manifest, TEK_SC_ERRC_json_parse);
+             ? tsc_mkres_ok()
+             : tsc_mkres_sub(TSC_STATUS_s3c_manifest, TSC_STATUS_json_parse);
 }
 
 void tek_sc_s3c_remove_server(tsc_lib_ctx *lib_ctx, const char *url) {
@@ -621,7 +625,7 @@ void tek_sc_s3c_get_mrc(const char *url, long timeout_ms,
   std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl{curl_easy_init(),
                                                            curl_easy_cleanup};
   if (!curl) {
-    data->result = tsc_err_sub(TEK_SC_ERRC_s3c_mrc, TEK_SC_ERRC_curle_init);
+    data->result = tsc_mkres_sub(TSC_STATUS_s3c_mrc, TSC_STATUS_curle_init);
     return;
   }
   curl_easy_setopt(curl.get(), CURLOPT_FAILONERROR, 1L);
@@ -651,27 +655,31 @@ void tek_sc_s3c_get_mrc(const char *url, long timeout_ms,
     break;
   }
   if (res != CURLE_OK) {
-    const auto url_buf{
-        reinterpret_cast<char *>(std::malloc(req_url.length() + 1))};
-    if (url_buf) {
-      std::ranges::copy(req_url.begin(), req_url.end() + 1, url_buf);
-    }
     long status{};
     if (res == CURLE_HTTP_RETURNED_ERROR) {
       curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status);
     }
-    data->result = {.type = TEK_SC_ERR_TYPE_curle,
-                    .primary = TEK_SC_ERRC_s3c_mrc,
-                    .auxiliary = res,
-                    .extra = static_cast<int>(status),
-                    .uri = url_buf};
+    const auto inner{reinterpret_cast<tsc_res *>(
+        std::malloc(sizeof(tsc_res) + req_url.length() + 1))};
+    if (inner) {
+      const auto url_buf{reinterpret_cast<char *>(&inner[1])};
+      std::ranges::copy(req_url.cbegin(), req_url.cend() + 1, url_buf);
+      *inner = {.curle = {.type = TSC_RES_TYPE_curle,
+                          .errc = res,
+                          .http_status = static_cast<int>(status),
+                          .url = url_buf},
+                .inner{}};
+    }
+    data->result = {
+        .status = {.type = TSC_RES_TYPE_status, .status = TSC_STATUS_s3c_mrc},
+        .inner = inner};
     return;
   }
   curl_off_t content_len;
   if (curl_easy_getinfo(curl.get(), CURLINFO_CONTENT_LENGTH_DOWNLOAD_T,
                         &content_len) != CURLE_OK ||
       content_len <= 0 || static_cast<std::size_t>(content_len) > buf.size()) {
-    data->result = tsc_err_sub(TEK_SC_ERRC_s3c_mrc, TEK_SC_ERRC_invalid_data);
+    data->result = tsc_mkres_sub(TSC_STATUS_s3c_mrc, TSC_STATUS_invalid_data);
     return;
   };
   curl.reset();
@@ -679,18 +687,18 @@ void tek_sc_s3c_get_mrc(const char *url, long timeout_ms,
                                  static_cast<std::size_t>(content_len)};
       std::from_chars(mrc.begin(), mrc.end(), data->request_code).ec !=
       std::errc{}) {
-    data->result = tsc_err_sub(TEK_SC_ERRC_s3c_mrc, TEK_SC_ERRC_invalid_data);
+    data->result = tsc_mkres_sub(TSC_STATUS_s3c_mrc, TSC_STATUS_invalid_data);
     return;
   }
-  data->result = tsc_err_ok();
+  data->result = tsc_mkres_ok();
 }
 
-tek_sc_err tek_sc_s3c_get_depot_key(const char *url, long timeout_ms,
-                                    uint32_t depot_id, tsc_aes256_key *key) {
+tsc_res tek_sc_s3c_get_depot_key(const char *url, long timeout_ms,
+                                 uint32_t depot_id, tsc_aes256_key *key) {
   std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl{curl_easy_init(),
                                                            curl_easy_cleanup};
   if (!curl) {
-    return tsc_err_sub(TEK_SC_ERRC_s3c_depot_key, TEK_SC_ERRC_curle_init);
+    return tsc_mkres_sub(TSC_STATUS_s3c_depot_key, TSC_STATUS_curle_init);
   }
   curl_easy_setopt(curl.get(), CURLOPT_FAILONERROR, 1L);
   curl_easy_setopt(curl.get(), CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_3);
@@ -718,38 +726,42 @@ tek_sc_err tek_sc_s3c_get_depot_key(const char *url, long timeout_ms,
     break;
   }
   if (res != CURLE_OK) {
-    const auto url_buf{
-        reinterpret_cast<char *>(std::malloc(req_url.length() + 1))};
-    if (url_buf) {
-      std::ranges::copy(req_url.begin(), req_url.end() + 1, url_buf);
-    }
     long status{};
     if (res == CURLE_HTTP_RETURNED_ERROR) {
       curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status);
     }
-    return {.type = TEK_SC_ERR_TYPE_curle,
-            .primary = TEK_SC_ERRC_s3c_depot_key,
-            .auxiliary = res,
-            .extra = static_cast<int>(status),
-            .uri = url_buf};
+    const auto inner{reinterpret_cast<tsc_res *>(
+        std::malloc(sizeof(tsc_res) + req_url.length() + 1))};
+    if (inner) {
+      const auto url_buf{reinterpret_cast<char *>(&inner[1])};
+      std::ranges::copy(req_url.cbegin(), req_url.cend() + 1, url_buf);
+      *inner = {.curle = {.type = TSC_RES_TYPE_curle,
+                          .errc = res,
+                          .http_status = static_cast<int>(status),
+                          .url = url_buf},
+                .inner{}};
+    }
+    return {.status = {.type = TSC_RES_TYPE_status,
+                       .status = TSC_STATUS_s3c_depot_key},
+            .inner = inner};
   }
   curl_off_t content_len;
   if (curl_easy_getinfo(curl.get(), CURLINFO_CONTENT_LENGTH_DOWNLOAD_T,
                         &content_len) != CURLE_OK ||
       static_cast<std::size_t>(content_len) != buf.size()) {
-    return tsc_err_sub(TEK_SC_ERRC_s3c_depot_key, TEK_SC_ERRC_invalid_data);
+    return tsc_mkres_sub(TSC_STATUS_s3c_depot_key, TSC_STATUS_invalid_data);
   };
   curl.reset();
   tsci_u_base64_decode(buf.data(), buf.size(), key->data);
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
-tek_sc_err tek_sc_s3c_get_pics_at(const char *url, long timeout_ms,
-                                  uint32_t app_id, uint64_t *token) {
+tsc_res tek_sc_s3c_get_pics_at(const char *url, long timeout_ms,
+                               uint32_t app_id, uint64_t *token) {
   std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl{curl_easy_init(),
                                                            curl_easy_cleanup};
   if (!curl) {
-    return tsc_err_sub(TEK_SC_ERRC_s3c_pics_at, TEK_SC_ERRC_curle_init);
+    return tsc_mkres_sub(TSC_STATUS_s3c_pics_at, TSC_STATUS_curle_init);
   }
   curl_easy_setopt(curl.get(), CURLOPT_FAILONERROR, 1L);
   curl_easy_setopt(curl.get(), CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_3);
@@ -777,44 +789,48 @@ tek_sc_err tek_sc_s3c_get_pics_at(const char *url, long timeout_ms,
     break;
   }
   if (res != CURLE_OK) {
-    const auto url_buf{
-        reinterpret_cast<char *>(std::malloc(req_url.length() + 1))};
-    if (url_buf) {
-      std::ranges::copy(req_url.begin(), req_url.end() + 1, url_buf);
-    }
     long status{};
     if (res == CURLE_HTTP_RETURNED_ERROR) {
       curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status);
     }
-    return {.type = TEK_SC_ERR_TYPE_curle,
-            .primary = TEK_SC_ERRC_s3c_pics_at,
-            .auxiliary = res,
-            .extra = static_cast<int>(status),
-            .uri = url_buf};
+    const auto inner{reinterpret_cast<tsc_res *>(
+        std::malloc(sizeof(tsc_res) + req_url.length() + 1))};
+    if (inner) {
+      const auto url_buf{reinterpret_cast<char *>(&inner[1])};
+      std::ranges::copy(req_url.cbegin(), req_url.cend() + 1, url_buf);
+      *inner = {.curle = {.type = TSC_RES_TYPE_curle,
+                          .errc = res,
+                          .http_status = static_cast<int>(status),
+                          .url = url_buf},
+                .inner{}};
+    }
+    return {.status = {.type = TSC_RES_TYPE_status,
+                       .status = TSC_STATUS_s3c_pics_at},
+            .inner = inner};
   }
   curl_off_t content_len;
   if (curl_easy_getinfo(curl.get(), CURLINFO_CONTENT_LENGTH_DOWNLOAD_T,
                         &content_len) != CURLE_OK ||
       content_len <= 0 || static_cast<std::size_t>(content_len) > buf.size()) {
-    return tsc_err_sub(TEK_SC_ERRC_s3c_pics_at, TEK_SC_ERRC_invalid_data);
+    return tsc_mkres_sub(TSC_STATUS_s3c_pics_at, TSC_STATUS_invalid_data);
   };
   curl.reset();
   if (const std::string_view at{buf.data(),
                                 static_cast<std::size_t>(content_len)};
       std::from_chars(at.begin(), at.end(), *token).ec != std::errc{}) {
-    return tsc_err_sub(TEK_SC_ERRC_s3c_pics_at, TEK_SC_ERRC_invalid_data);
+    return tsc_mkres_sub(TSC_STATUS_s3c_pics_at, TSC_STATUS_invalid_data);
   }
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 void tek_sc_s3c_ctx_get_mrc(tsc_lib_ctx *lib_ctx, long timeout_ms,
                             tek_sc_cm_data_mrc *data) {
-  data->result = tsc_err_ok();
+  data->result = tsc_mkres_ok();
   const std::scoped_lock lock{lib_ctx->s3_mtx};
   if (!lib_ctx->s3u_servers.empty()) {
     for (const auto start_it{lib_ctx->s3u_servers_it};;) {
       tek_sc_s3c_get_mrc(lib_ctx->s3u_servers_it->data(), timeout_ms, data);
-      if (tek_sc_err_success(&data->result)) {
+      if (tsc_res_ok(&data->result)) {
         return;
       }
       if (++lib_ctx->s3u_servers_it == lib_ctx->s3u_servers.cend()) {
@@ -822,8 +838,8 @@ void tek_sc_s3c_ctx_get_mrc(tsc_lib_ctx *lib_ctx, long timeout_ms,
       }
       if (lib_ctx->s3u_servers_it == start_it) {
         break;
-      } else if (data->result.uri) {
-        std::free(const_cast<char *>(data->result.uri));
+      } else if (data->result.inner) {
+        std::free(data->result.inner);
       }
     }
   }
@@ -834,7 +850,7 @@ void tek_sc_s3c_ctx_get_mrc(tsc_lib_ctx *lib_ctx, long timeout_ms,
       auto &entry{depot_it->second};
       for (const auto start_it{entry.it};;) {
         tek_sc_s3c_get_mrc((*entry.it)->url.data(), timeout_ms, data);
-        if (tek_sc_err_success(&data->result)) {
+        if (tsc_res_ok(&data->result)) {
           return;
         }
         if (++entry.it == entry.servers.cend()) {
@@ -842,29 +858,28 @@ void tek_sc_s3c_ctx_get_mrc(tsc_lib_ctx *lib_ctx, long timeout_ms,
         }
         if (entry.it == start_it) {
           break;
-        } else if (data->result.uri) {
-          std::free(const_cast<char *>(data->result.uri));
+        } else if (data->result.inner) {
+          std::free(data->result.inner);
         }
       }
     }
   }
-  if (tek_sc_err_success(&data->result)) {
-    data->result = tsc_err_sub(TEK_SC_ERRC_s3c_mrc, TEK_SC_ERRC_s3c_no_srv);
+  if (tsc_res_ok(&data->result)) {
+    data->result = tsc_mkres_sub(TSC_STATUS_s3c_mrc, TSC_STATUS_s3c_no_srv);
   }
 }
 
-tek_sc_err tek_sc_s3c_ctx_get_depot_key(tsc_lib_ctx *lib_ctx,
-                                        long timeout_ms, uint32_t depot_id,
-                                        tsc_aes256_key *key) {
-  tek_sc_err res;
+tsc_res tek_sc_s3c_ctx_get_depot_key(tsc_lib_ctx *lib_ctx, long timeout_ms,
+                                     uint32_t depot_id, tsc_aes256_key *key) {
+  tsc_res res;
   const std::scoped_lock lock{lib_ctx->s3_mtx};
   if (lib_ctx->s3u_servers.empty()) {
-    return tsc_err_sub(TEK_SC_ERRC_s3c_depot_key, TEK_SC_ERRC_s3c_no_srv);
+    return tsc_mkres_sub(TSC_STATUS_s3c_depot_key, TSC_STATUS_s3c_no_srv);
   }
   for (const auto start_it{lib_ctx->s3u_servers_it};;) {
     res = tek_sc_s3c_get_depot_key(lib_ctx->s3u_servers_it->data(), timeout_ms,
                                    depot_id, key);
-    if (tek_sc_err_success(&res)) {
+    if (tsc_res_ok(&res)) {
       tsc_cache_dk_add(lib_ctx, 1, &depot_id, key);
       return res;
     }
@@ -873,24 +888,24 @@ tek_sc_err tek_sc_s3c_ctx_get_depot_key(tsc_lib_ctx *lib_ctx,
     }
     if (lib_ctx->s3u_servers_it == start_it) {
       break;
-    } else if (res.uri) {
-      std::free(const_cast<char *>(res.uri));
+    } else if (res.inner) {
+      std::free(res.inner);
     }
   }
   return res;
 }
 
-tek_sc_err tek_sc_s3c_ctx_get_pics_at(tsc_lib_ctx *lib_ctx, long timeout_ms,
-                                      uint32_t app_id, uint64_t *token) {
-  tek_sc_err res;
+tsc_res tek_sc_s3c_ctx_get_pics_at(tsc_lib_ctx *lib_ctx, long timeout_ms,
+                                   uint32_t app_id, uint64_t *token) {
+  tsc_res res;
   const std::scoped_lock lock{lib_ctx->s3_mtx};
   if (lib_ctx->s3u_servers.empty()) {
-    return tsc_err_sub(TEK_SC_ERRC_s3c_pics_at, TEK_SC_ERRC_s3c_no_srv);
+    return tsc_mkres_sub(TSC_STATUS_s3c_pics_at, TSC_STATUS_s3c_no_srv);
   }
   for (const auto start_it{lib_ctx->s3u_servers_it};;) {
     res = tek_sc_s3c_get_pics_at(lib_ctx->s3u_servers_it->data(), timeout_ms,
                                  app_id, token);
-    if (tek_sc_err_success(&res)) {
+    if (tsc_res_ok(&res)) {
       tsc_cache_pat_add(lib_ctx, 1, &app_id, token);
       return res;
     }
@@ -899,8 +914,8 @@ tek_sc_err tek_sc_s3c_ctx_get_pics_at(tsc_lib_ctx *lib_ctx, long timeout_ms,
     }
     if (lib_ctx->s3u_servers_it == start_it) {
       break;
-    } else if (res.uri) {
-      std::free(const_cast<char *>(res.uri));
+    } else if (res.inner) {
+      std::free(res.inner);
     }
   }
   return res;

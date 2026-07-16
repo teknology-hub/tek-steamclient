@@ -20,7 +20,6 @@
 #include "tek-steamclient/am.h"
 #endif // def TSCB_AM
 #include "tek-steamclient/base.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
 
 #include <stdatomic.h>
@@ -51,7 +50,7 @@ struct tscl_ctx {
   tek_sc_am *_Nonnull am;
   /// Path to the current application manager directory, as a heap-allocated
   ///    null-terminated string.
-  tek_sc_os_char *_Nullable am_path;
+  tsc_os_char *_Nullable am_path;
 #endif // def TSCB_AM
   /// Value indicating whether the program is terminating.
   _Atomic(uint32_t) terminating;
@@ -153,13 +152,13 @@ struct tscl_command {
       /// Path to the directory to initialize application manager at, as a
       ///    null-terminated string. Empty string implies current working
       ///    directory.
-      const tek_sc_os_char *_Nullable path;
+      const tsc_os_char *_Nullable path;
     } am_init;
     /// "am set-workshop-dir" command arguments.
     struct {
       /// Path to the directory to use for Steam Workshop items, as a
       ///    null-terminated string.
-      const tek_sc_os_char *_Nonnull path;
+      const tsc_os_char *_Nonnull path;
     } am_set_workshop_dir;
     /// "am create-job" command arguments.
     struct {
@@ -213,7 +212,7 @@ extern tscl_ctx tscl_g_ctx;
 /// @param [in] err
 ///    Pointer to the tek-steamclient error object to display message for.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1)]]
-void tscl_print_err(const tek_sc_err *_Nonnull err);
+void tscl_print_err(const tsc_res *_Nonnull err);
 
 /// Process command-line arguments.
 ///
@@ -229,7 +228,7 @@ void tscl_print_err(const tek_sc_err *_Nonnull err);
 ///    command parsing error occurs.
 [[gnu::visibility("internal"), gnu::nonnull(2, 3), gnu::access(read_only, 2, 1),
   gnu::access(write_only, 3)]]
-int tscl_process_args(int argc, tek_sc_os_char *_Nonnull *_Nonnull argv,
+int tscl_process_args(int argc, tsc_os_char *_Nonnull *_Nonnull argv,
                       tscl_command *_Nullable *_Nonnull cmds);
 
 /// Parse a command.
@@ -247,7 +246,7 @@ int tscl_process_args(int argc, tek_sc_os_char *_Nonnull *_Nonnull argv,
 ///    element that is part of parsed command, otherwise `0`.
 [[gnu::visibility("internal"), gnu::nonnull(2, 4), gnu::access(read_only, 2, 1),
   gnu::access(write_only, 4)]]
-int tscl_parse_cmd(int argc, tek_sc_os_char *_Nonnull *_Nonnull argv, int ind,
+int tscl_parse_cmd(int argc, tsc_os_char *_Nonnull *_Nonnull argv, int ind,
                    tscl_command *_Nonnull cmd);
 
 /// Run a command.

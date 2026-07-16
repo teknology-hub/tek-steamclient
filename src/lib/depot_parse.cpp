@@ -1,6 +1,6 @@
 //===-- depot_parse.cpp - Steam depot manifest and patch parsing ----------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -26,8 +26,8 @@
 #include "delta_chunks.h"
 #include "os.h"
 #include "tek-steamclient/base.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 #include "tek/steamclient/content/manifest_metadata.pb.h"
 #include "tek/steamclient/content/manifest_payload.pb.h"
 #include "tek/steamclient/content/patch_payload.pb.h"
@@ -81,7 +81,7 @@ struct dm_dir_node {
 ///    @ref dm_process_dir.
 struct dm_parse_ctx {
   /// Pointer to the next available character in the manifest's name buffer.
-  tek_sc_os_char *_Nonnull next_name;
+  tsc_os_char *_Nonnull next_name;
   /// Pointer to the next available chunk entry in the manifest's buffer.
   tek_sc_dm_chunk *_Nonnull next_chunk;
   /// Pointer to the next available file entry in the manifest's buffer.
@@ -149,7 +149,7 @@ static void dm_process_dir(dm_parse_ctx &ctx, const dm_dir_node &node,
     dm_file.name = ctx.next_name;
     ctx.next_name +=
         tsci_os_str_to_pstr(name.data(), name.length(), ctx.next_name);
-    *ctx.next_name++ = TEK_SC_OS_STR('\0');
+    *ctx.next_name++ = TSC_OS_STR('\0');
     dm_file.parent = &dm_dir;
     // Set flags
     dm_file.flags = TEK_SC_DM_FILE_FLAG_none;
@@ -205,7 +205,7 @@ static void dm_process_dir(dm_parse_ctx &ctx, const dm_dir_node &node,
     dm_subdir.name = ctx.next_name;
     ctx.next_name +=
         tsci_os_str_to_pstr(name.data(), name.length(), ctx.next_name);
-    *ctx.next_name++ = TEK_SC_OS_STR('\0');
+    *ctx.next_name++ = TSC_OS_STR('\0');
     dm_subdir.parent = &dm_dir;
     dm_process_dir(ctx, subnode, dm_subdir);
   }
@@ -214,9 +214,9 @@ static void dm_process_dir(dm_parse_ctx &ctx, const dm_dir_node &node,
 /// Create a manifest parsing error.
 ///
 /// @param errc Error code identifying failed operation.
-/// @return A @ref tek_sc_err for the specified manifest parsing error.
-static constexpr tek_sc_err dm_parse_err(tek_sc_errc errc) noexcept {
-  return tsc_err_sub(TEK_SC_ERRC_manifest_parse, errc);
+/// @return A @ref tsc_res for the specified manifest parsing error.
+static tsc_res dm_parse_err(tsc_status errc) noexcept {
+  return tsc_mkres_sub(TSC_STATUS_manifest_parse, errc);
 }
 
 //===--- Depot patch parsing ----------------------------------------------===//
@@ -594,9 +594,9 @@ static void dp_write_dir(dp_parse_ctx &ctx,
 /// Create a patch parsing error.
 ///
 /// @param errc Error code identifying failed operation.
-/// @return A @ref tek_sc_err for the specified patch parsing error.
-static constexpr tek_sc_err dp_parse_err(tek_sc_errc errc) noexcept {
-  return tsc_err_sub(TEK_SC_ERRC_patch_parse, errc);
+/// @return A @ref tsc_res for the specified patch parsing error.
+static tsc_res dp_parse_err(tsc_status errc) noexcept {
+  return tsc_mkres_sub(TSC_STATUS_patch_parse, errc);
 }
 
 } // namespace
@@ -609,42 +609,42 @@ using namespace tek::steamclient::content;
 
 extern "C" {
 
-tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
-                           const tsc_aes256_key *depot_key,
-                           tek_sc_depot_manifest *manifest) {
+tsc_res tek_sc_dm_parse(const void *data, int data_size,
+                        const tsc_aes256_key *depot_key,
+                        tek_sc_depot_manifest *manifest) {
   // Unzip the manifest
   int unzipped_data_size;
   const auto handle{
       tsci_zip_open_get_size(data, data_size, &unzipped_data_size)};
   if (!handle) {
-    return dm_parse_err(TEK_SC_ERRC_zip);
+    return dm_parse_err(TSC_STATUS_zip);
   }
   const auto unzipped_data{
       std::make_unique_for_overwrite<unsigned char[]>(unzipped_data_size)};
   if (!tsci_zip_read_close(handle, unzipped_data.get(), unzipped_data_size)) {
-    return dm_parse_err(TEK_SC_ERRC_zip);
+    return dm_parse_err(TSC_STATUS_zip);
   }
   // Check section headers and sizes
   const auto &payload_hdr{
       *reinterpret_cast<const file_section_hdr *>(unzipped_data.get())};
   if (payload_hdr.magic != manifest_payload_magic) {
-    return dm_parse_err(TEK_SC_ERRC_magic_mismatch);
+    return dm_parse_err(TSC_STATUS_magic_mismatch);
   }
   if (sizeof(file_section_hdr) * 2 + payload_hdr.size >
       static_cast<std::uint32_t>(unzipped_data_size)) {
-    return dm_parse_err(TEK_SC_ERRC_invalid_data);
+    return dm_parse_err(TSC_STATUS_invalid_data);
   }
   file_section_hdr metadata_hdr;
   std::memcpy(&metadata_hdr,
               &unzipped_data[sizeof payload_hdr + payload_hdr.size],
               sizeof metadata_hdr);
   if (metadata_hdr.magic != manifest_metadata_magic) {
-    return dm_parse_err(TEK_SC_ERRC_magic_mismatch);
+    return dm_parse_err(TSC_STATUS_magic_mismatch);
   }
   if (sizeof payload_hdr + payload_hdr.size + sizeof metadata_hdr +
           metadata_hdr.size >
       static_cast<std::uint32_t>(unzipped_data_size)) {
-    return dm_parse_err(TEK_SC_ERRC_invalid_data);
+    return dm_parse_err(TSC_STATUS_invalid_data);
   }
   // Parse Protobuf data
   bool paths_encrypted;
@@ -657,14 +657,14 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
     dm.data_size = metadata.data_size();
     paths_encrypted = metadata.paths_encrypted();
   } else {
-    return dm_parse_err(TEK_SC_ERRC_protobuf_deserialize);
+    return dm_parse_err(TSC_STATUS_protobuf_deserialize);
   }
   {
     google::protobuf::Arena arena;
     auto &payload{*google::protobuf::Arena::Create<ManifestPayload>(&arena)};
     if (!payload.ParseFromArray(&unzipped_data[sizeof payload_hdr],
                                 payload_hdr.size)) {
-      return dm_parse_err(TEK_SC_ERRC_protobuf_deserialize);
+      return dm_parse_err(TSC_STATUS_protobuf_deserialize);
     }
     auto &files{*payload.mutable_files()};
     // Decrypt paths if necessary
@@ -674,7 +674,7 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
       const std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)> ctx{
           EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free};
       if (!ctx) {
-        return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+        return dm_parse_err(TSC_STATUS_aes_decryption);
       }
       for (auto &file : files) {
         // Both Base64 decoding and AES decryption are performed in-situ
@@ -685,30 +685,30 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
             tsci_u_base64_decode(path.data(), path.length(), udata)};
         if (!EVP_DecryptInit_ex2(ctx.get(), aes_ecb, depot_key->data, nullptr,
                                  nullptr)) {
-          return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+          return dm_parse_err(TSC_STATUS_aes_decryption);
         }
         EVP_CIPHER_CTX_set_padding(ctx.get(), 0);
         int decrypted_size;
         if (!EVP_DecryptUpdate(ctx.get(), udata, &decrypted_size, udata, 16)) {
-          return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+          return dm_parse_err(TSC_STATUS_aes_decryption);
         }
         int last_block_len;
         if (!EVP_DecryptFinal_ex(ctx.get(), &udata[decrypted_size],
                                  &last_block_len)) {
-          return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+          return dm_parse_err(TSC_STATUS_aes_decryption);
         }
         if (!EVP_DecryptInit_ex2(ctx.get(), aes_cbc, depot_key->data, udata,
                                  nullptr)) {
-          return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+          return dm_parse_err(TSC_STATUS_aes_decryption);
         }
         EVP_CIPHER_CTX_set_padding(ctx.get(), 1);
         if (!EVP_DecryptUpdate(ctx.get(), udata, &decrypted_size, &udata[16],
                                bin_size - 16)) {
-          return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+          return dm_parse_err(TSC_STATUS_aes_decryption);
         }
         if (!EVP_DecryptFinal_ex(ctx.get(), &udata[decrypted_size],
                                  &last_block_len)) {
-          return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+          return dm_parse_err(TSC_STATUS_aes_decryption);
         }
         decrypted_size += last_block_len;
         path.resize(decrypted_size - 1);
@@ -720,29 +720,29 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
                                                   link_target.length(), udata)};
           if (!EVP_DecryptInit_ex2(ctx.get(), aes_ecb, depot_key->data, nullptr,
                                    nullptr)) {
-            return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+            return dm_parse_err(TSC_STATUS_aes_decryption);
           }
           EVP_CIPHER_CTX_set_padding(ctx.get(), 0);
           if (!EVP_DecryptUpdate(ctx.get(), udata, &decrypted_size, udata,
                                  16)) {
-            return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+            return dm_parse_err(TSC_STATUS_aes_decryption);
           }
           if (!EVP_DecryptFinal_ex(ctx.get(), &udata[decrypted_size],
                                    &last_block_len)) {
-            return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+            return dm_parse_err(TSC_STATUS_aes_decryption);
           }
           if (!EVP_DecryptInit_ex2(ctx.get(), aes_cbc, depot_key->data, udata,
                                    nullptr)) {
-            return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+            return dm_parse_err(TSC_STATUS_aes_decryption);
           }
           EVP_CIPHER_CTX_set_padding(ctx.get(), 1);
           if (!EVP_DecryptUpdate(ctx.get(), udata, &decrypted_size, &udata[16],
                                  bin_size - 16)) {
-            return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+            return dm_parse_err(TSC_STATUS_aes_decryption);
           }
           if (!EVP_DecryptFinal_ex(ctx.get(), &udata[decrypted_size],
                                    &last_block_len)) {
-            return dm_parse_err(TEK_SC_ERRC_aes_decryption);
+            return dm_parse_err(TSC_STATUS_aes_decryption);
           }
           decrypted_size += last_block_len;
           link_target.resize(decrypted_size - 1);
@@ -806,14 +806,13 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
     count(count, root);
     // Allocate the buffer and set array pointers
     // Typical manifest size justifies use of direct page allocation
-    dm.buf_size = sizeof(tek_sc_os_char) * dm.buf_size +
-                  sizeof *dm.chunks * dm.num_chunks +
-                  sizeof *dm.files * dm.num_files +
-                  sizeof *dm.dirs * dm.num_dirs;
+    dm.buf_size =
+        sizeof(tsc_os_char) * dm.buf_size + sizeof *dm.chunks * dm.num_chunks +
+        sizeof *dm.files * dm.num_files + sizeof *dm.dirs * dm.num_dirs;
     dm.chunks =
         reinterpret_cast<tek_sc_dm_chunk *>(tsci_os_mem_alloc(dm.buf_size));
     if (!dm.chunks) {
-      return tsci_err_os(TEK_SC_ERRC_manifest_parse, tsci_os_get_last_error());
+      return tsci_err_os(TSC_STATUS_manifest_parse, tsci_os_get_last_error());
     }
     dm.files = reinterpret_cast<tek_sc_dm_file *>(dm.chunks + dm.num_chunks);
     dm.dirs = reinterpret_cast<tek_sc_dm_dir *>(dm.files + dm.num_files);
@@ -821,23 +820,23 @@ tek_sc_err tek_sc_dm_parse(const void *data, int data_size,
     auto &root_dir{*dm.dirs};
     root_dir.name = nullptr;
     root_dir.parent = nullptr;
-    dm_parse_ctx ctx{
-        .next_name = reinterpret_cast<tek_sc_os_char *>(dm.dirs + dm.num_dirs),
-        .next_chunk = dm.chunks,
-        .next_file = dm.files,
-        .next_dir = dm.dirs + 1};
+    dm_parse_ctx ctx{.next_name =
+                         reinterpret_cast<tsc_os_char *>(dm.dirs + dm.num_dirs),
+                     .next_chunk = dm.chunks,
+                     .next_file = dm.files,
+                     .next_dir = dm.dirs + 1};
     dm_process_dir(ctx, root, root_dir);
   } // Payload parsing scope
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
-tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
-                           const tsc_aes256_key *depot_key,
-                           const tek_sc_depot_manifest *source_manifest,
-                           const tek_sc_depot_manifest *target_manifest,
-                           tek_sc_depot_patch *patch) {
+tsc_res tek_sc_dp_parse(const void *data, int data_size,
+                        const tsc_aes256_key *depot_key,
+                        const tek_sc_depot_manifest *source_manifest,
+                        const tek_sc_depot_manifest *target_manifest,
+                        tek_sc_depot_patch *patch) {
   if (data_size < static_cast<int>(16 + sizeof(file_section_hdr))) {
-    return dp_parse_err(TEK_SC_ERRC_invalid_data);
+    return dp_parse_err(TSC_STATUS_invalid_data);
   }
   const auto decrypted_data{
       std::make_unique_for_overwrite<unsigned char[]>(data_size - 16)};
@@ -847,35 +846,35 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
     const std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)> ctx{
         EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free};
     if (!ctx) {
-      return dp_parse_err(TEK_SC_ERRC_aes_decryption);
+      return dp_parse_err(TSC_STATUS_aes_decryption);
     }
-    if (!EVP_DecryptInit_ex2(ctx.get(), EVP_aes_256_ecb(), depot_key->data, nullptr,
-                             nullptr)) {
-      return dp_parse_err(TEK_SC_ERRC_aes_decryption);
+    if (!EVP_DecryptInit_ex2(ctx.get(), EVP_aes_256_ecb(), depot_key->data,
+                             nullptr, nullptr)) {
+      return dp_parse_err(TSC_STATUS_aes_decryption);
     }
     EVP_CIPHER_CTX_set_padding(ctx.get(), 0);
     const auto udata{reinterpret_cast<const unsigned char *>(data)};
     if (!EVP_DecryptUpdate(ctx.get(), decrypted_data.get(),
                            &decrypted_data_size, udata, 16)) {
-      return dp_parse_err(TEK_SC_ERRC_aes_decryption);
+      return dp_parse_err(TSC_STATUS_aes_decryption);
     }
     int last_block_len;
     if (!EVP_DecryptFinal_ex(ctx.get(), &decrypted_data[decrypted_data_size],
                              &last_block_len)) {
-      return dp_parse_err(TEK_SC_ERRC_aes_decryption);
+      return dp_parse_err(TSC_STATUS_aes_decryption);
     }
     if (!EVP_DecryptInit_ex2(ctx.get(), EVP_aes_256_cbc(), depot_key->data,
                              decrypted_data.get(), nullptr)) {
-      return dp_parse_err(TEK_SC_ERRC_aes_decryption);
+      return dp_parse_err(TSC_STATUS_aes_decryption);
     }
     EVP_CIPHER_CTX_set_padding(ctx.get(), 1);
     if (!EVP_DecryptUpdate(ctx.get(), decrypted_data.get(),
                            &decrypted_data_size, udata + 16, data_size - 16)) {
-      return dp_parse_err(TEK_SC_ERRC_aes_decryption);
+      return dp_parse_err(TSC_STATUS_aes_decryption);
     }
     if (!EVP_DecryptFinal_ex(ctx.get(), &decrypted_data[decrypted_data_size],
                              &last_block_len)) {
-      return dp_parse_err(TEK_SC_ERRC_aes_decryption);
+      return dp_parse_err(TSC_STATUS_aes_decryption);
     }
     decrypted_data_size += last_block_len;
   } // Decrypt scope
@@ -883,11 +882,11 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
   const auto &payload_hdr{
       *reinterpret_cast<const file_section_hdr *>(decrypted_data.get())};
   if (payload_hdr.magic != patch_payload_magic) {
-    return dp_parse_err(TEK_SC_ERRC_magic_mismatch);
+    return dp_parse_err(TSC_STATUS_magic_mismatch);
   }
   const auto payload_size{sizeof payload_hdr + payload_hdr.size};
   if (static_cast<int>(payload_size) > decrypted_data_size) {
-    return dp_parse_err(TEK_SC_ERRC_invalid_data);
+    return dp_parse_err(TSC_STATUS_invalid_data);
   }
   // Parse Protobuf data
   {
@@ -895,11 +894,11 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
     auto &payload{*google::protobuf::Arena::Create<PatchPayload>(&arena)};
     if (!payload.ParseFromArray(&decrypted_data[sizeof payload_hdr],
                                 payload_hdr.size)) {
-      return dp_parse_err(TEK_SC_ERRC_protobuf_deserialize);
+      return dp_parse_err(TSC_STATUS_protobuf_deserialize);
     }
     if (payload.source_manifest_id() != source_manifest->id ||
         payload.target_manifest_id() != target_manifest->id) {
-      return dp_parse_err(TEK_SC_ERRC_patch_manifests_mismatch);
+      return dp_parse_err(TSC_STATUS_patch_manifests_mismatch);
     }
     patch->source_manifest = source_manifest;
     patch->target_manifest = target_manifest;
@@ -917,14 +916,14 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
       // Ensure that all delta chunk data is in the buffer
       if (static_cast<int>(payload_size + sizeof(std::uint32_t)) >
           decrypted_data_size) {
-        return dp_parse_err(TEK_SC_ERRC_invalid_data);
+        return dp_parse_err(TSC_STATUS_invalid_data);
       }
       std::uint32_t delta_data_size;
       std::memcpy(&delta_data_size, &decrypted_data[payload_size],
                   sizeof delta_data_size);
       if (static_cast<int>(payload_size + sizeof(std::uint32_t) +
                            delta_data_size) > decrypted_data_size) {
-        return dp_parse_err(TEK_SC_ERRC_invalid_data);
+        return dp_parse_err(TSC_STATUS_invalid_data);
       }
       // Assign delta chunk pointers to chunks so they don't get messed after
       //    sorting
@@ -959,7 +958,7 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
       // This should be nearly impossible, but handling it just in case
       patch->chunks = nullptr;
       patch->delta_size = 0;
-      return tsc_err_ok();
+      return tsc_mkres_ok();
     }
     // Allocate temporary buffer for patch chunk entries and write them
     auto dp_chunks{
@@ -987,7 +986,7 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
     patch->chunks = reinterpret_cast<tek_sc_dp_chunk *>(
         tsci_os_mem_alloc(sizeof *patch->chunks * num_chunks + delta_size));
     if (!patch->chunks) {
-      return tsci_err_os(TEK_SC_ERRC_patch_parse, tsci_os_get_last_error());
+      return tsci_err_os(TSC_STATUS_patch_parse, tsci_os_get_last_error());
     }
     // Verify delta chunks, copy them over and adjust the pointers in patch
     //    chunk entries
@@ -1005,7 +1004,7 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
                 reinterpret_cast<const char *>(chunk.delta_chunk) +
                 chunk.delta_chunk_size - sizeof(tsci_vzd_ftr))
                 ->magic != TSCI_VZD_FTR_MAGIC) {
-          return dp_parse_err(TEK_SC_ERRC_magic_mismatch);
+          return dp_parse_err(TSC_STATUS_magic_mismatch);
         }
       } else if (magic == TSCI_VSZD_HDR_MAGIC) {
         // "VSZd" - VSZ (Valve zStandard Zip delta?)
@@ -1017,10 +1016,10 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
                     ->magic;
             (magic[0] | (magic[1] << 8) | (magic[2] << 16)) !=
             TSCI_VSZD_FTR_MAGIC) {
-          return dp_parse_err(TEK_SC_ERRC_magic_mismatch);
+          return dp_parse_err(TSC_STATUS_magic_mismatch);
         }
       } else {
-        return dp_parse_err(TEK_SC_ERRC_sp_unknown_comp);
+        return dp_parse_err(TSC_STATUS_sp_unknown_comp);
       }
       std::memcpy(cur_delta_chunk, chunk.delta_chunk, chunk.delta_chunk_size);
       for (++i; i < num_chunks; ++i) {
@@ -1044,7 +1043,7 @@ tek_sc_err tek_sc_dp_parse(const void *data, int data_size,
         std::span{patch->chunks, static_cast<std::size_t>(num_chunks)}, {},
         &tek_sc_dp_chunk::target_chunk);
   } // Payload parsing scope
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 } // extern "C"

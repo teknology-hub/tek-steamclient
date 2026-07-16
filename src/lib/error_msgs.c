@@ -9,10 +9,10 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// Implementation of @ref tek_sc_err_get_msgs and @ref tek_sc_err_release_msgs.
+/// Implementation of @ref tsc_res_get_msgs and @ref tsc_res_release_msgs.
 ///
 //===----------------------------------------------------------------------===//
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 
 #include "config.h" // IWYU pragma: keep
 #include "os.h"
@@ -22,8 +22,8 @@
 
 #include <curl/curl.h>
 #include <sqlite3.h>
-#include <stdio.h>
 #include <stdlib.h>
+#include <uv.h>
 
 #ifdef TSCB_GETTEXT
 #include <libintl.h>
@@ -42,250 +42,250 @@
 
 //===-- Private functions -------------------------------------------------===//
 
-/// Get the message for specified @ref tek_sc_errc value.
+/// Get the message for specified @ref tsc_status value.
 ///
 /// @param errc
 ///    Error code to get the message for.
 /// @return Human-readable message for @p errc, as a statically allocated
 ///    null-terminated UTF-8 string.
 [[gnu::returns_nonnull]]
-static inline const char *tscp_msg_errc(tek_sc_errc errc) {
+static inline const char *tscp_msg_errc(tsc_status errc) {
   switch (errc) {
-  case TEK_SC_ERRC_ok:
+  case TSC_STATUS_ok:
     return tsc_gettext("Operation completed successfully");
-  case TEK_SC_ERRC_aes_decryption:
+  case TSC_STATUS_aes_decryption:
     return tsc_gettext("AES decryption error");
-  case TEK_SC_ERRC_aio_init:
+  case TSC_STATUS_aio_init:
     return tsc_gettext("Failed to initialize asynchronous I/O context");
-  case TEK_SC_ERRC_am_create:
+  case TSC_STATUS_am_create:
     return tsc_gettext("Failed to create an application manager instance");
-  case TEK_SC_ERRC_am_db_insert:
+  case TSC_STATUS_am_db_insert:
     return tsc_gettext("Failed to insert a database row");
-  case TEK_SC_ERRC_am_db_update:
+  case TSC_STATUS_am_db_update:
     return tsc_gettext("Failed to update a database row");
-  case TEK_SC_ERRC_am_io:
+  case TSC_STATUS_am_io:
     return tsc_gettext("Application manager job I/O error");
-  case TEK_SC_ERRC_am_job_alr_running:
+  case TSC_STATUS_am_job_alr_running:
     return tsc_gettext("The job is already running");
-  case TEK_SC_ERRC_am_no_man_id:
+  case TSC_STATUS_am_no_man_id:
     return tsc_gettext("Steam didn't provide any manifest ID for this item");
-  case TEK_SC_ERRC_am_no_job:
+  case TSC_STATUS_am_no_job:
     return tsc_gettext("There is no job for this item");
-  case TEK_SC_ERRC_am_no_ws_dir:
+  case TSC_STATUS_am_no_ws_dir:
     return tsc_gettext(
         "Attempting to start a job for a Steam Workshop item, but no "
         "directory for such items was provided");
-  case TEK_SC_ERRC_am_unfin_job:
+  case TSC_STATUS_am_unfin_job:
     return tsc_gettext("There is already an unifnished job for this item");
-  case TEK_SC_ERRC_am_uninst_unknown:
+  case TSC_STATUS_am_uninst_unknown:
     return tsc_gettext(
         "Attempting to uninstall an item with unknown current manifest ID");
-  case TEK_SC_ERRC_am_ws_dir:
+  case TSC_STATUS_am_ws_dir:
     return tsc_gettext("Failed to set Steam Workshop item directory");
-  case TEK_SC_ERRC_am_wt:
+  case TSC_STATUS_am_wt:
     return tsc_gettext("Worker thread error");
-  case TEK_SC_ERRC_cache_db_open:
+  case TSC_STATUS_cache_db_open:
     return tsc_gettext("Failed to open cache database file");
-  case TEK_SC_ERRC_cache_db_tbl_create:
+  case TSC_STATUS_cache_db_tbl_create:
     return tsc_gettext("Failed to create a cache database table");
-  case TEK_SC_ERRC_cache_db_tbl_drop:
+  case TSC_STATUS_cache_db_tbl_drop:
     return tsc_gettext("Failed to drop cache database tables");
-  case TEK_SC_ERRC_cache_db_tbl_names:
+  case TSC_STATUS_cache_db_tbl_names:
     return tsc_gettext("Failed to query cache database table names");
-  case TEK_SC_ERRC_cache_dir_open:
+  case TSC_STATUS_cache_dir_open:
     return tsc_gettext("Failed to create/open cache directory");
-  case TEK_SC_ERRC_cache_dir_path:
+  case TSC_STATUS_cache_dir_path:
     return tsc_gettext("Failed to get cache directory location");
-  case TEK_SC_ERRC_cache_trans_begin:
+  case TSC_STATUS_cache_trans_begin:
     return tsc_gettext("Failed to begin cache database transaction");
-  case TEK_SC_ERRC_cache_trans_commit:
+  case TSC_STATUS_cache_trans_commit:
     return tsc_gettext("Failed to commit cache database transaction");
-  case TEK_SC_ERRC_cache_ver_query:
+  case TSC_STATUS_cache_ver_query:
     return tsc_gettext("Failed to query cache database version");
-  case TEK_SC_ERRC_cache_ver_write:
+  case TSC_STATUS_cache_ver_write:
     return tsc_gettext("Failed to write cache database version");
-  case TEK_SC_ERRC_cm_access_token:
+  case TSC_STATUS_cm_access_token:
     return tsc_gettext("Failed to get PICS access token");
-  case TEK_SC_ERRC_cm_access_token_denied:
+  case TSC_STATUS_cm_access_token_denied:
     return tsc_gettext("PICS access token request has been denied");
-  case TEK_SC_ERRC_cm_another_auth:
+  case TSC_STATUS_cm_another_auth:
     return tsc_gettext(
         "There is another incomplete authentication session on the client");
-  case TEK_SC_ERRC_cm_auth:
+  case TSC_STATUS_cm_auth:
     return tsc_gettext("Steam CM authenticaiton session failed");
-  case TEK_SC_ERRC_cm_changes:
+  case TSC_STATUS_cm_changes:
     // L18N: PICS is an acronym that should not be translated
     return tsc_gettext("Failed to get PICS changes");
-  case TEK_SC_ERRC_cm_connect:
+  case TSC_STATUS_cm_connect:
     return tsc_gettext("Failed to connect to a Steam CM server");
-  case TEK_SC_ERRC_cm_create:
+  case TSC_STATUS_cm_create:
     return tsc_gettext("Failed to create a CM client instance");
-  case TEK_SC_ERRC_cm_depot_key:
+  case TSC_STATUS_cm_depot_key:
     return tsc_gettext("Failed to get depot decryption key");
-  case TEK_SC_ERRC_cm_depot_patch_info:
+  case TSC_STATUS_cm_depot_patch_info:
     return tsc_gettext("Failed to get depot patch information");
-  case TEK_SC_ERRC_cm_disconnect:
+  case TSC_STATUS_cm_disconnect:
     return tsc_gettext("Abnormal disconnection from a Steam CM server");
-  case TEK_SC_ERRC_cm_enc_app_ticket:
+  case TSC_STATUS_cm_enc_app_ticket:
     return tsc_gettext("Failed to get encrypted app ticket");
-  case TEK_SC_ERRC_cm_licenses:
+  case TSC_STATUS_cm_licenses:
     return tsc_gettext("Failed to get account license list");
-  case TEK_SC_ERRC_cm_missing_token:
+  case TSC_STATUS_cm_missing_token:
     return tsc_gettext("Missing PICS access token");
-  case TEK_SC_ERRC_cm_mrc:
+  case TSC_STATUS_cm_mrc:
     return tsc_gettext("Failed to get manifest request code");
-  case TEK_SC_ERRC_cm_not_connected:
+  case TSC_STATUS_cm_not_connected:
     return tsc_gettext("Not connected to a server");
-  case TEK_SC_ERRC_cm_not_signed_in:
+  case TSC_STATUS_cm_not_signed_in:
     return tsc_gettext("Not signed into an account");
-  case TEK_SC_ERRC_cm_pass_encryption:
+  case TSC_STATUS_cm_pass_encryption:
     return tsc_gettext("Failed to encrypt account password");
-  case TEK_SC_ERRC_cm_product_info:
+  case TSC_STATUS_cm_product_info:
     return tsc_gettext("Failed to get PICS product information");
-  case TEK_SC_ERRC_cm_server_list:
+  case TSC_STATUS_cm_server_list:
     return tsc_gettext("Failed to fetch Steam CM server list");
-  case TEK_SC_ERRC_cm_server_list_empty:
+  case TSC_STATUS_cm_server_list_empty:
     return tsc_gettext("Got empty server list");
-  case TEK_SC_ERRC_cm_server_unavailable:
+  case TSC_STATUS_cm_server_unavailable:
     return tsc_gettext("Server unavailable");
-  case TEK_SC_ERRC_cm_sign_in:
+  case TSC_STATUS_cm_sign_in:
     return tsc_gettext("Failed to sign into a Steam account");
-  case TEK_SC_ERRC_cm_sp_servers:
+  case TSC_STATUS_cm_sp_servers:
     // L18N: "SteamPipe" should not be translated
     return tsc_gettext("Failed to get SteamPipe server list");
-  case TEK_SC_ERRC_cm_sp_servers_empty:
+  case TSC_STATUS_cm_sp_servers_empty:
     return tsc_gettext("Got empty SteamPipe server list");
-  case TEK_SC_ERRC_cm_submit_code:
+  case TSC_STATUS_cm_submit_code:
     return tsc_gettext("Failed to submit Steam Guard code");
-  case TEK_SC_ERRC_cm_timeout:
+  case TSC_STATUS_cm_timeout:
     return tsc_gettext("Timed out waiting for server response");
-  case TEK_SC_ERRC_cm_token_expired:
+  case TSC_STATUS_cm_token_expired:
     return tsc_gettext("The authentication token has expired");
-  case TEK_SC_ERRC_cm_token_invalid:
+  case TSC_STATUS_cm_token_invalid:
     return tsc_gettext("Invalid authentication token");
-  case TEK_SC_ERRC_cm_token_not_renewable:
+  case TSC_STATUS_cm_token_not_renewable:
     return tsc_gettext("The token is not renewable");
-  case TEK_SC_ERRC_cm_token_renew:
+  case TSC_STATUS_cm_token_renew:
     return tsc_gettext("Failed to renew Steam authentication token");
-  case TEK_SC_ERRC_cm_unknown_product:
+  case TSC_STATUS_cm_unknown_product:
     return tsc_gettext("Unknown app/package ID");
-  case TEK_SC_ERRC_cm_ws_details:
+  case TSC_STATUS_cm_ws_details:
     return tsc_gettext("Failed to get Steam Workshop item details");
-  case TEK_SC_ERRC_cm_ws_query:
+  case TSC_STATUS_cm_ws_query:
     return tsc_gettext("Failed to query Steam Workshop items");
-  case TEK_SC_ERRC_crc_mismatch:
+  case TSC_STATUS_crc_mismatch:
     return tsc_gettext("CRC32 checksum mismatch");
-  case TEK_SC_ERRC_curle_init:
+  case TSC_STATUS_curle_init:
     // L18N: "curl easy/multi/URL" are API names that should not be translated
     return tsc_gettext("Failed to initialize curl easy handle");
-  case TEK_SC_ERRC_curlm_init:
+  case TSC_STATUS_curlm_init:
     return tsc_gettext("Failed to initialize curl multi handle");
-  case TEK_SC_ERRC_curl_global_init:
+  case TSC_STATUS_curl_global_init:
     return tsc_gettext("Failed to initialize libcurl global state");
-  case TEK_SC_ERRC_curl_url:
+  case TSC_STATUS_curl_url:
     return tsc_gettext("Failed to initialize curl URL handle");
-  case TEK_SC_ERRC_delta_deserialize:
+  case TSC_STATUS_delta_deserialize:
     return tsc_gettext("Depot delta deserialization error");
-  case TEK_SC_ERRC_delta_manifests_mismatch:
+  case TSC_STATUS_delta_manifests_mismatch:
     return tsc_gettext(
         "Provided manifests do not match the ones expected by the delta");
-  case TEK_SC_ERRC_delta_patch_mismatch:
+  case TSC_STATUS_delta_patch_mismatch:
     return tsc_gettext(
         "Provided patch does not match the one expected by the delta");
-  case TEK_SC_ERRC_depot_key_not_found:
+  case TSC_STATUS_depot_key_not_found:
     return tsc_gettext("Depot decryption key not found in the cache");
-  case TEK_SC_ERRC_gzip:
+  case TSC_STATUS_gzip:
     return tsc_gettext("GZip decompression failure");
-  case TEK_SC_ERRC_invalid_data:
+  case TSC_STATUS_invalid_data:
     return tsc_gettext("Encountered invalid data");
-  case TEK_SC_ERRC_invalid_url:
+  case TSC_STATUS_invalid_url:
     return tsc_gettext("Invalid URL was specified");
-  case TEK_SC_ERRC_json_parse:
+  case TSC_STATUS_json_parse:
     return tsc_gettext("JSON parsing error");
-  case TEK_SC_ERRC_lzma:
+  case TSC_STATUS_lzma:
     return tsc_gettext("LZMA decompression failure");
-  case TEK_SC_ERRC_magic_mismatch:
+  case TSC_STATUS_magic_mismatch:
     return tsc_gettext("Magic number mismatch");
-  case TEK_SC_ERRC_manifest_deserialize:
+  case TSC_STATUS_manifest_deserialize:
     return tsc_gettext("Depot manifest deserialization error");
-  case TEK_SC_ERRC_manifest_parse:
+  case TSC_STATUS_manifest_parse:
     return tsc_gettext("Depot manifest parsing error");
-  case TEK_SC_ERRC_mem_alloc:
+  case TSC_STATUS_mem_alloc:
     return tsc_gettext("Memory allocation error");
-  case TEK_SC_ERRC_patch_deserialize:
+  case TSC_STATUS_patch_deserialize:
     return tsc_gettext("Depot patch deserialization error");
-  case TEK_SC_ERRC_protobuf_deserialize:
+  case TSC_STATUS_protobuf_deserialize:
     return tsc_gettext("Protobuf deserialization failure");
-  case TEK_SC_ERRC_protobuf_serialize:
+  case TSC_STATUS_protobuf_serialize:
     return tsc_gettext("Protobuf serialization failure");
-  case TEK_SC_ERRC_patch_manifests_mismatch:
+  case TSC_STATUS_patch_manifests_mismatch:
     return tsc_gettext(
         "Provided manifests do not match the ones expected by the patch");
-  case TEK_SC_ERRC_patch_parse:
+  case TSC_STATUS_patch_parse:
     return tsc_gettext("Depot patch parsing error");
-  case TEK_SC_ERRC_paused:
+  case TSC_STATUS_paused:
     return tsc_gettext("The job has been paused");
-  case TEK_SC_ERRC_s3c_manifest:
+  case TSC_STATUS_s3c_manifest:
     return tsc_gettext("Failed to fetch tek-s3 server manifest");
-  case TEK_SC_ERRC_s3c_mrc:
+  case TSC_STATUS_s3c_mrc:
     return tsc_gettext(
         "Failed to get manifest request code from tek-s3 server");
-  case TEK_SC_ERRC_s3c_ws_connect:
+  case TSC_STATUS_s3c_ws_connect:
     return tsc_gettext(
         "Failed to establish WebSocket connection to the tek-s3 server");
-  case TEK_SC_ERRC_s3c_ws_disconnect:
+  case TSC_STATUS_s3c_ws_disconnect:
     return tsc_gettext("Abnormal disconnection from the tek-s3 server");
-  case TEK_SC_ERRC_s3c_ws_timeout:
+  case TSC_STATUS_s3c_ws_timeout:
     return tsc_gettext("Timed out waiting for server response");
-  case TEK_SC_ERRC_sha:
+  case TSC_STATUS_sha:
     return tsc_gettext("SHA-1 hashing error");
-  case TEK_SC_ERRC_sp_chunk:
+  case TSC_STATUS_sp_chunk:
     return tsc_gettext("Failed to download chunk from SteamPipe");
-  case TEK_SC_ERRC_sp_decode:
+  case TSC_STATUS_sp_decode:
     return tsc_gettext("Failed to decode chunk");
-  case TEK_SC_ERRC_sp_dec_ctx:
+  case TSC_STATUS_sp_dec_ctx:
     return tsc_gettext("Failed to create a chunk decoding context");
-  case TEK_SC_ERRC_sp_dm:
+  case TSC_STATUS_sp_dm:
     return tsc_gettext("Failed to download depot manifest from SteamPipe");
-  case TEK_SC_ERRC_sp_dp:
+  case TSC_STATUS_sp_dp:
     return tsc_gettext("Failed to download depot patch from SteamPipe");
-  case TEK_SC_ERRC_sp_max_reqs:
+  case TSC_STATUS_sp_max_reqs:
     return tsc_gettext(
         "There is already a maximum number of active requests on the thread");
-  case TEK_SC_ERRC_sp_multi_dlr:
+  case TSC_STATUS_sp_multi_dlr:
     return tsc_gettext("Failed to create SteamPipe multi downloader");
-  case TEK_SC_ERRC_sp_unknown_comp:
+  case TSC_STATUS_sp_unknown_comp:
     return tsc_gettext("Unknown chunk compression method");
-  case TEK_SC_ERRC_up_to_date:
+  case TSC_STATUS_up_to_date:
     return tsc_gettext("Item installation is already up to date");
-  case TEK_SC_ERRC_uv_async_init:
+  case TSC_STATUS_uv_async_init:
     return tsc_gettext("Failed to initialize a libuv async handle");
-  case TEK_SC_ERRC_uv_loop_init:
+  case TSC_STATUS_uv_loop_init:
     return tsc_gettext("Failed to initialize a libuv loop handle");
-  case TEK_SC_ERRC_uv_thread_create:
+  case TSC_STATUS_uv_thread_create:
     return tsc_gettext("Failed to create a thread for libuv event loop");
-  case TEK_SC_ERRC_vc_deserialize:
+  case TSC_STATUS_vc_deserialize:
     return tsc_gettext("Verification cache deserialization error");
-  case TEK_SC_ERRC_vc_manifest_mismatch:
+  case TSC_STATUS_vc_manifest_mismatch:
     return tsc_gettext(
         "Verification cache does not bind to the provided manifest");
-  case TEK_SC_ERRC_vdf_parse:
+  case TSC_STATUS_vdf_parse:
     return tsc_gettext("VDF parsing error");
-  case TEK_SC_ERRC_wt_start:
+  case TSC_STATUS_wt_start:
     return tsc_gettext("Failed to start a worker thread");
-  case TEK_SC_ERRC_zip:
+  case TSC_STATUS_zip:
     return tsc_gettext("Zip extraction failure");
-  case TEK_SC_ERRC_zstd:
+  case TSC_STATUS_zstd:
     return tsc_gettext("Zstandard decompression failure");
-  case TEK_SC_ERRC_s3c_no_srv:
+  case TSC_STATUS_s3c_no_srv:
     return tsc_gettext("There are no available tek-s3 servers");
-  case TEK_SC_ERRC_s3c_depot_key:
+  case TSC_STATUS_s3c_depot_key:
     return tsc_gettext("Failed to get depot decryption key from tek-s3 server");
-  case TEK_SC_ERRC_s3c_pics_at:
+  case TSC_STATUS_s3c_pics_at:
     return tsc_gettext("Failed to get PICS access token from tek-s3 server");
-  case TEK_SC_ERRC_cm_cdn_auth_token:
+  case TSC_STATUS_cm_cdn_auth_token:
     return tsc_gettext("Failed to get CDN auth token");
-  case TEK_SC_ERRC_cm_wss_unsupp:
+  case TSC_STATUS_cm_wss_unsupp:
     return tsc_gettext("Loaded libcurl version does not support WSS protocol");
   default:
     return tsc_gettext("Unknown");
@@ -296,7 +296,7 @@ static inline const char *tscp_msg_errc(tek_sc_errc errc) {
 ///
 /// @param eresult
 ///    EResult code to get the message for.
-/// @return Hhuman-readable message for @p eresult, as a statically allocated
+/// @return Human-readable message for @p eresult, as a statically allocated
 ///    null-terminated UTF-8 string.
 [[gnu::returns_nonnull]]
 static inline const char *tscp_msg_eresult(tek_sc_cm_eresult eresult) {
@@ -564,44 +564,44 @@ static inline const char *tscp_msg_eresult(tek_sc_cm_eresult eresult) {
   } // switch (eresult)
 }
 
-/// Get the message for specified @ref tek_sc_err_io_type value.
+/// Get the message for specified @ref tsc_io_type value.
 ///
 /// @param type
 ///    I/O operation type to get the message for.
 /// @return Human-readable message for @p type, as a statically allocated
 ///    null-terminated UTF-8 string.
 [[gnu::returns_nonnull]]
-static inline const char *tscp_msg_io_type(tek_sc_err_io_type type) {
+static inline const char *tscp_msg_io_type(tsc_io_type type) {
   switch (type) {
-  case TEK_SC_ERR_IO_TYPE_check_existence:
+  case TSC_IO_TYPE_check_existence:
     return tsc_gettext("Checking for existence");
-  case TEK_SC_ERR_IO_TYPE_open:
+  case TSC_IO_TYPE_open:
     return tsc_gettext("Creating or opening");
-  case TEK_SC_ERR_IO_TYPE_get_type:
+  case TSC_IO_TYPE_get_type:
     return tsc_gettext("Getting type of filesystem entry");
-  case TEK_SC_ERR_IO_TYPE_get_size:
+  case TSC_IO_TYPE_get_size:
     return tsc_gettext("Getting file size");
-  case TEK_SC_ERR_IO_TYPE_truncate:
+  case TSC_IO_TYPE_truncate:
     return tsc_gettext("Truncating");
-  case TEK_SC_ERR_IO_TYPE_read:
+  case TSC_IO_TYPE_read:
     return tsc_gettext("Reading data");
-  case TEK_SC_ERR_IO_TYPE_write:
+  case TSC_IO_TYPE_write:
     return tsc_gettext("Writing data");
-  case TEK_SC_ERR_IO_TYPE_apply_flags:
+  case TSC_IO_TYPE_apply_flags:
     return tsc_gettext("Setting attributes or permissions");
-  case TEK_SC_ERR_IO_TYPE_copy:
+  case TSC_IO_TYPE_copy:
     return tsc_gettext("Copying data");
-  case TEK_SC_ERR_IO_TYPE_move:
+  case TSC_IO_TYPE_move:
     return tsc_gettext("Moving");
-  case TEK_SC_ERR_IO_TYPE_delete:
+  case TSC_IO_TYPE_delete:
     return tsc_gettext("Deleting");
-  case TEK_SC_ERR_IO_TYPE_symlink:
+  case TSC_IO_TYPE_symlink:
     return tsc_gettext("Creating symbolic link");
-  case TEK_SC_ERR_IO_TYPE_aio_reg:
+  case TSC_IO_TYPE_aio_reg:
     return tsc_gettext("Registering for asynchronous I/O");
-  case TEK_SC_ERR_IO_TYPE_aio_submit:
+  case TSC_IO_TYPE_aio_submit:
     return tsc_gettext("Submitting an asynchronous I/O request");
-  case TEK_SC_ERR_IO_TYPE_aio_wait:
+  case TSC_IO_TYPE_aio_wait:
     return tsc_gettext("Waiting for asynchronous I/O completions");
   default:
     return tsc_gettext("Unknown");
@@ -656,118 +656,68 @@ static inline const char *tscp_msg_ws_cc(tsci_ws_close_code code) {
 
 //===-- Public functions --------------------------------------------------===//
 
-tek_sc_err_msgs tek_sc_err_get_msgs(const tek_sc_err *err) {
-  const char *type;
-  const char *aux = nullptr;
-  const char *extra = nullptr;
-  const char *uri_type = nullptr;
-  switch (err->type) {
-  case TEK_SC_ERR_TYPE_basic:
-    // L18N: An error type
-    type = tsc_gettext("Basic");
-    if (err->extra) {
-      auto const msg = tscp_msg_ws_cc(err->extra);
-      // L18N: %u is the WebSocket close code number, %s is its string
-      //    representation
-      auto const fmt = tsc_gettext("WebSocket close code: (%u) %s");
-      const int size = snprintf(nullptr, 0, fmt, err->extra, msg) + 1;
-      char *const buf = malloc(size);
-      if (buf) {
-        snprintf(buf, size, fmt, err->extra, msg);
-        extra = buf;
-      }
-    }
-    if (err->uri) {
-      // L18N: An error URI kind
-      uri_type = tsc_gettext("URL");
+void tsc_res_msgs_get(const tsc_res *res, tsc_res_msgs *msgs) {
+  msgs->type = res->type;
+  msgs->io_type = nullptr;
+  switch (res->type) {
+  case TSC_RES_TYPE_status:
+    msgs->type_msg = tsc_gettext("tek-steamclient error");
+    msgs->status = tscp_msg_errc(res->status.status);
+    break;
+  case TSC_RES_TYPE_os:
+    msgs->type_msg = tsc_gettext("OS");
+    msgs->errc = tsci_os_get_err_msg(res->os.errc);
+    if (res->os.io_type != TSC_IO_TYPE_none) {
+      msgs->io_type = tscp_msg_io_type(res->os.io_type);
     }
     break;
-  case TEK_SC_ERR_TYPE_sub:
-    // L18N: An error type
-    type = tsc_gettext("Compound");
-    aux = tscp_msg_errc(err->auxiliary);
-    if (err->uri) {
-      // L18N: An error URI kind
-      uri_type = tsc_gettext("URL");
-    }
+  case TSC_RES_TYPE_sqlite:
+    msgs->type_msg = tsc_gettext("SQLite");
+    msgs->errc = sqlite3_errstr(res->sqlite.errc);
     break;
-  case TEK_SC_ERR_TYPE_steam_cm:
-    // L18N: An error type
-    type = tsc_gettext("Steam CM response");
-    aux = tscp_msg_eresult(err->auxiliary);
-    break;
-  case TEK_SC_ERR_TYPE_os:
-    // L18N: An error type
-    type = tsc_gettext("OS");
-    aux = tsci_os_get_err_msg((tek_sc_os_errc)err->auxiliary);
-    if (err->extra != TEK_SC_ERR_IO_TYPE_none) {
-      auto const msg = tscp_msg_io_type(err->extra);
-      // L18N: %u is the I/O operation type code, %s is its string
-      //    representation
-      auto const fmt = tsc_gettext("I/O operation type: (%u) %s");
-      const int size = snprintf(nullptr, 0, fmt, err->extra, msg) + 1;
-      char *const buf = malloc(size);
-      if (buf) {
-        snprintf(buf, size, fmt, err->extra, msg);
-        extra = buf;
-      }
-    } // if (err->extra != TEK_SC_ERR_IO_TYPE_none)
-    if (err->uri) {
-      // L18N: An error URI kind
-      uri_type = tsc_gettext("Path");
+  case TSC_RES_TYPE_uv:
+    msgs->type_msg = tsc_gettext("libuv");
+    char *const buf = malloc(512);
+    if (buf) {
+      uv_strerror_r(res->uv.errc, buf, 512);
     }
+    msgs->errc = buf;
     break;
-  case TEK_SC_ERR_TYPE_curle:
-    // L18N: An error type
-    type = tsc_gettext("libcurl-easy");
-    aux = curl_easy_strerror(err->auxiliary);
-    if (err->auxiliary == CURLE_HTTP_RETURNED_ERROR) {
-      // L18N: %u is the status code number
-      auto const fmt = tsc_gettext("HTTP status code: %u");
-      const int size = snprintf(nullptr, 0, fmt, err->extra) + 1;
-      char *const buf = malloc(size);
-      if (buf) {
-        snprintf(buf, size, fmt, err->extra);
-        extra = buf;
-      }
-    }
-    if (err->uri) {
-      // L18N: An error URI kind
-      uri_type = tsc_gettext("URL");
-    }
+  case TSC_RES_TYPE_ws:
+    msgs->type_msg = tsc_gettext("WebSocket");
+    msgs->close_code = tscp_msg_ws_cc(res->ws.close_code);
     break;
-  case TEK_SC_ERR_TYPE_curlm:
-    // L18N: An error type
-    type = tsc_gettext("libcurl-multi");
-    aux = curl_multi_strerror(err->auxiliary);
+  case TSC_RES_TYPE_cm:
+    msgs->type_msg = tsc_gettext("Steam CM response");
+    msgs->eresult = tscp_msg_eresult(res->cm.eresult);
     break;
-  case TEK_SC_ERR_TYPE_sqlite:
-    // L18N: An error type
-    type = tsc_gettext("SQLite");
-    aux = sqlite3_errstr(err->auxiliary);
-    if (err->uri) {
-      // L18N: An error URI kind
-      uri_type = tsc_gettext("Path");
-    }
+  case TSC_RES_TYPE_curle:
+    msgs->type_msg = tsc_gettext("libcurl-easy");
+    msgs->errc = curl_easy_strerror(res->curle.errc);
+    break;
+  case TSC_RES_TYPE_curlm:
+    msgs->type_msg = tsc_gettext("libcurl-multi");
+    msgs->errc = curl_multi_strerror(res->curlm.errc);
+    break;
+  case TSC_RES_TYPE_curlu:
+    msgs->type_msg = tsc_gettext("libcurl-url");
+    msgs->errc = curl_url_strerror(res->curlu.errc);
     break;
   default:
-    // L18N: An error type
-    type = tsc_gettext("Unknown");
-  } // switch (err->type)
-  return (tek_sc_err_msgs){.type = err->type,
-                           .type_str = type,
-                           .primary = tscp_msg_errc(err->primary),
-                           .auxiliary = aux,
-                           .extra = extra,
-                           .uri_type = uri_type};
+    msgs->type_msg = tsc_gettext("Unknown");
+    msgs->errc = nullptr;
+  }
 }
 
-void tek_sc_err_release_msgs(tek_sc_err_msgs *err_msgs) {
-  if (err_msgs->type == TEK_SC_ERR_TYPE_os) {
-    free((void *)err_msgs->auxiliary);
+void tsc_res_msgs_release(tsc_res_msgs *msgs) {
+  switch (msgs->type) {
+  case TSC_RES_TYPE_os:
+    free((char *)msgs->errc);
+    break;
+  case TSC_RES_TYPE_uv:
+    free((char *)msgs->errc);
+    break;
+  default:
   }
-  if (err_msgs->extra) {
-    free((void *)err_msgs->extra);
-  }
-  *err_msgs = (tek_sc_err_msgs){};
+  *msgs = (tsc_res_msgs){};
 }

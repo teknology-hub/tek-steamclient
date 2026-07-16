@@ -21,24 +21,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
-                   tscl_command *cmd) {
-  if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("help"))) {
+int tscl_parse_cmd(int argc, tsc_os_char **argv, int ind, tscl_command *cmd) {
+  if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("help"))) {
     cmd->type = TSCL_CMD_TYPE_help;
     return ind + 1;
-  } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("exit")) ||
-             !tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("quit"))) {
+  } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("exit")) ||
+             !tscl_os_strcmp(argv[ind], TSC_OS_STR("quit"))) {
     cmd->type = TSCL_CMD_TYPE_exit;
     return ind + 1;
   }
 #ifdef TSCB_AM
-  else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("am"))) {
+  else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("am"))) {
     if (++ind == argc) {
       fputs(tsc_gettext("Error: no command provided for module \"am\"\n"),
             stderr);
       return 0;
     }
-    if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("init"))) {
+    if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("init"))) {
       cmd->type = TSCL_CMD_TYPE_am_init;
       if (++ind == argc) {
         fputs(tsc_gettext("Error: <path> not provided for \"init\"\n"), stderr);
@@ -46,10 +45,10 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
       }
       cmd->am_init.path = argv[ind];
       return ind + 1;
-    } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("close"))) {
+    } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("close"))) {
       cmd->type = TSCL_CMD_TYPE_am_close;
       return ind + 1;
-    } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("set-workshop-dir"))) {
+    } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("set-workshop-dir"))) {
       cmd->type = TSCL_CMD_TYPE_am_set_workshop_dir;
       if (++ind == argc) {
         fputs(tsc_gettext(
@@ -59,21 +58,21 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
       }
       cmd->am_set_workshop_dir.path = argv[ind];
       return ind + 1;
-    } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("status"))) {
+    } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("status"))) {
       cmd->type = TSCL_CMD_TYPE_am_status;
       return ind + 1;
-    } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("check-for-updates"))) {
+    } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("check-for-updates"))) {
       cmd->type = TSCL_CMD_TYPE_am_check_for_updates;
       return ind + 1;
-    } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("create-job"))) {
+    } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("create-job"))) {
       cmd->type = TSCL_CMD_TYPE_am_create_job;
       if (++ind == argc) {
         fputs(tsc_gettext("Error: <item_id> not provided for \"create-job\"\n"),
               stderr);
         return 0;
       }
-      const tek_sc_os_char *cur = argv[ind];
-      const tek_sc_os_char *endptr;
+      const tsc_os_char *cur = argv[ind];
+      const tsc_os_char *endptr;
       auto val = tscl_os_strtoull(cur, &endptr);
       if (endptr == cur) {
         fputs(tsc_gettext("Error: app ID part of <item_id> for \"create-job\" "
@@ -130,9 +129,9 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
               stderr);
         return 0;
       }
-      if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("true"))) {
+      if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("true"))) {
         cmd->am_create_job.force_verify = true;
-      } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("false"))) {
+      } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("false"))) {
         cmd->am_create_job.force_verify = false;
       } else {
         fputs(tsc_gettext("Error: <force_verify> for \"create-job\" must be "
@@ -141,15 +140,15 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
         return 0;
       }
       return ind + 1;
-    } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("run-job"))) {
+    } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("run-job"))) {
       cmd->type = TSCL_CMD_TYPE_am_run_job;
       if (++ind == argc) {
         fputs(tsc_gettext("Error: <item_id> not provided for \"run-job\"\n"),
               stderr);
         return 0;
       }
-      const tek_sc_os_char *cur = argv[ind];
-      const tek_sc_os_char *endptr;
+      const tsc_os_char *cur = argv[ind];
+      const tsc_os_char *endptr;
       auto val = tscl_os_strtoull(cur, &endptr);
       if (endptr == cur) {
         fputs(tsc_gettext("Error: app ID part of <item_id> for \"run-job\" is "
@@ -187,15 +186,15 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
         cmd->am_run_job.item_id.ws_item_id = 0;
       }
       return ind + 1;
-    } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("cancel-job"))) {
+    } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("cancel-job"))) {
       cmd->type = TSCL_CMD_TYPE_am_cancel_job;
       if (++ind == argc) {
         fputs(tsc_gettext("Error: <item_id> not provided for \"cancel-job\"\n"),
               stderr);
         return 0;
       }
-      const tek_sc_os_char *cur = argv[ind];
-      const tek_sc_os_char *endptr;
+      const tsc_os_char *cur = argv[ind];
+      const tsc_os_char *endptr;
       auto val = tscl_os_strtoull(cur, &endptr);
       if (endptr == cur) {
         fputs(tsc_gettext("Error: app ID part of <item_id> for \"cancel-job\" "
@@ -235,19 +234,19 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
       return ind + 1;
     }
 #ifdef TSCB_CLI_DUMP
-    else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("dump"))) {
+    else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("dump"))) {
       cmd->type = TSCL_CMD_TYPE_am_dump;
       if (++ind == argc) {
         fputs(tsc_gettext("Error: <type> not provided for \"dump\"\n"), stderr);
         return 0;
       }
-      if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("manifest"))) {
+      if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("manifest"))) {
         cmd->am_dump.type = TSCL_DUMP_TYPE_manifest;
-      } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("patch"))) {
+      } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("patch"))) {
         cmd->am_dump.type = TSCL_DUMP_TYPE_patch;
-      } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("vcache"))) {
+      } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("vcache"))) {
         cmd->am_dump.type = TSCL_DUMP_TYPE_vcache;
-      } else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("delta"))) {
+      } else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("delta"))) {
         cmd->am_dump.type = TSCL_DUMP_TYPE_delta;
       } else {
         auto const str = tscl_os_str_to_utf8(argv[ind]);
@@ -263,8 +262,8 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
               stderr);
         return 0;
       }
-      const tek_sc_os_char *cur = argv[ind];
-      const tek_sc_os_char *endptr;
+      const tsc_os_char *cur = argv[ind];
+      const tsc_os_char *endptr;
       auto val = tscl_os_strtoull(cur, &endptr);
       if (endptr == cur) {
         fputs(tsc_gettext("Error: app ID part of <item_id> for \"dump\" is not "
@@ -328,13 +327,13 @@ int tscl_parse_cmd(int argc, tek_sc_os_char **argv, int ind,
   } // else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("am")))
 #endif // def TSCB_AM
 #ifdef TSCB_S3C
-  else if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("s3c"))) {
+  else if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("s3c"))) {
     if (++ind == argc) {
       fputs(tsc_gettext("Error: no command provided for module \"s3c\"\n"),
             stderr);
       return 0;
     }
-    if (!tscl_os_strcmp(argv[ind], TEK_SC_OS_STR("sync-manifest"))) {
+    if (!tscl_os_strcmp(argv[ind], TSC_OS_STR("sync-manifest"))) {
       cmd->type = TSCL_CMD_TYPE_s3c_sync_manifest;
       if (++ind == argc) {
         fputs(tsc_gettext("Error: <url> not provided for \"sync-manifest\"\n"),

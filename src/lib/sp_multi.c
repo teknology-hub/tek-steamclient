@@ -19,7 +19,7 @@
 #include "os.h"
 #include "sp.h"
 #include "tek-steamclient/base.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "utils.h"
 
 #include <curl/curl.h>
@@ -143,8 +143,7 @@ static size_t tscp_sp_curl_write_multi(char *_Nonnull buf, size_t, size_t size,
 
 tek_sc_sp_multi_dlr *
 tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
-                           const tsc_aes256_key *decryption_key,
-                           tek_sc_err *err) {
+                           const tsc_aes256_key *decryption_key, tsc_res *err) {
   if (desc->num_threads > desc->num_srvs) {
     desc->num_threads = desc->num_srvs;
   }
@@ -162,7 +161,7 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
       malloc(sizeof *dlr + (sizeof *dlr->thrd_ctxs * desc->num_threads) +
              (sizeof(tscp_sp_dlr_inst) * num_insts));
   if (!dlr) {
-    *err = tsc_err_sub(TEK_SC_ERRC_sp_multi_dlr, TEK_SC_ERRC_mem_alloc);
+    *err = tsc_mkres_sub(TSC_STATUS_sp_multi_dlr, TSC_STATUS_mem_alloc);
     return nullptr;
   }
   dlr->desc = desc;
@@ -181,13 +180,13 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
       }
       inst->curl = curl_easy_duphandle(insts[i - 1].curl);
       if (!inst->curl) {
-        *err = tsc_err_sub(TEK_SC_ERRC_sp_multi_dlr, TEK_SC_ERRC_curle_init);
+        *err = tsc_mkres_sub(TSC_STATUS_sp_multi_dlr, TSC_STATUS_curle_init);
         goto handle_err_insts;
       }
     } else {
       inst->curl = curl_easy_init();
       if (!inst->curl) {
-        *err = tsc_err_sub(TEK_SC_ERRC_sp_multi_dlr, TEK_SC_ERRC_curle_init);
+        *err = tsc_mkres_sub(TSC_STATUS_sp_multi_dlr, TSC_STATUS_curle_init);
         goto handle_err_insts;
       }
       curl_easy_setopt(inst->curl, CURLOPT_FAILONERROR, 1L);
@@ -205,7 +204,7 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
     inst->curlu = curl_url();
     if (!inst->curlu) {
       curl_easy_cleanup(inst->curl);
-      *err = tsc_err_sub(TEK_SC_ERRC_sp_multi_dlr, TEK_SC_ERRC_curl_url);
+      *err = tsc_mkres_sub(TSC_STATUS_sp_multi_dlr, TSC_STATUS_curl_url);
       goto handle_err_insts;
     }
     curl_easy_setopt(inst->curl, CURLOPT_CURLU, inst->curlu);
@@ -239,7 +238,7 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
     auto const thrd_ctx = &dlr->thrd_ctxs[i];
     thrd_ctx->curlm = curl_multi_init();
     if (!thrd_ctx->curlm) {
-      *err = tsc_err_sub(TEK_SC_ERRC_sp_multi_dlr, TEK_SC_ERRC_curlm_init);
+      *err = tsc_mkres_sub(TSC_STATUS_sp_multi_dlr, TSC_STATUS_curlm_init);
       for (int j = 0; j < i; ++j) {
         curl_multi_cleanup(dlr->thrd_ctxs[j].curlm);
       }
@@ -257,7 +256,7 @@ tek_sc_sp_multi_dlr_create(tek_sc_sp_multi_dlr_desc *desc, uint32_t depot_id,
   }
   dlr->thrd_ctxs[desc->num_threads - 1].num_insts = desc->num_reqs_last_thread;
   pthread_mutex_init(&dlr->auth_token_mtx, nullptr);
-  *err = tsc_err_ok();
+  *err = tsc_mkres_ok();
   return dlr;
 cleanup_insts:
   for (int i = 0; i < num_insts; ++i) {
@@ -288,12 +287,12 @@ void tek_sc_sp_multi_dlr_destroy(tek_sc_sp_multi_dlr *_Nonnull dlr) {
   free(dlr);
 }
 
-tek_sc_err tek_sc_sp_multi_dlr_submit_req(const tek_sc_sp_multi_dlr *dlr,
-                                          int thrd_index,
-                                          tek_sc_sp_multi_chunk_req *req) {
+tsc_res tek_sc_sp_multi_dlr_submit_req(const tek_sc_sp_multi_dlr *dlr,
+                                       int thrd_index,
+                                       tek_sc_sp_multi_chunk_req *req) {
   auto const thrd_ctx = &dlr->thrd_ctxs[thrd_index];
   if (thrd_ctx->num_active >= thrd_ctx->num_insts) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_chunk, TEK_SC_ERRC_sp_max_reqs);
+    return tsc_mkres_sub(TSC_STATUS_sp_chunk, TSC_STATUS_sp_max_reqs);
   }
   tscp_sp_dlr_inst *inst = nullptr;
   for (int i = 0; i < thrd_ctx->num_insts; ++i) {
@@ -308,22 +307,26 @@ tek_sc_err tek_sc_sp_multi_dlr_submit_req(const tek_sc_sp_multi_dlr *dlr,
   auto const res = curl_multi_add_handle(thrd_ctx->curlm, inst->curl);
   if (res != CURLM_OK) {
     inst->req = nullptr;
-    return (tek_sc_err){.type = TEK_SC_ERR_TYPE_curlm,
-                        .primary = TEK_SC_ERRC_sp_chunk,
-                        .auxiliary = res};
+    tsc_res *inner = malloc(sizeof *inner);
+    if (inner) {
+      *inner = (tsc_res){.curlm = {.type = TSC_RES_TYPE_curlm, .errc = res}};
+    }
+    return (tsc_res){
+        .status = {.type = TSC_RES_TYPE_status, .status = TSC_STATUS_sp_chunk},
+        .inner = inner};
   }
   ++thrd_ctx->num_active;
   ++thrd_ctx->num_running;
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 tek_sc_sp_multi_chunk_req *tek_sc_sp_multi_dlr_process(tek_sc_sp_multi_dlr *dlr,
                                                        int thrd_index,
                                                        bool poll,
-                                                       tek_sc_err *err) {
+                                                       tsc_res *err) {
   auto const thrd_ctx = &dlr->thrd_ctxs[thrd_index];
   if (!thrd_ctx->num_active) {
-    *err = tsc_err_ok();
+    *err = tsc_mkres_ok();
     return nullptr;
   }
   auto const curlm = thrd_ctx->curlm;
@@ -332,9 +335,13 @@ tek_sc_sp_multi_chunk_req *tek_sc_sp_multi_dlr_process(tek_sc_sp_multi_dlr *dlr,
     int num_handles;
     auto res = curl_multi_perform(curlm, &num_handles);
     if (res != CURLM_OK) {
-      *err = (tek_sc_err){.type = TEK_SC_ERR_TYPE_curlm,
-                          .primary = TEK_SC_ERRC_sp_chunk,
-                          .auxiliary = res};
+      tsc_res *inner = malloc(sizeof *inner);
+      if (inner) {
+        *inner = (tsc_res){.curlm = {.type = TSC_RES_TYPE_curlm, .errc = res}};
+      }
+      *err = (tsc_res){.status = {.type = TSC_RES_TYPE_status,
+                                  .status = TSC_STATUS_sp_chunk},
+                       .inner = inner};
       return nullptr;
     }
     int timeout = INT_MAX;
@@ -352,10 +359,15 @@ tek_sc_sp_multi_chunk_req *tek_sc_sp_multi_dlr_process(tek_sc_sp_multi_dlr *dlr,
           inst->req = nullptr;
           inst->num_retries = 0;
           --thrd_ctx->num_active;
-          req->result = (tek_sc_err){.type = TEK_SC_ERR_TYPE_curlm,
-                                     .primary = TEK_SC_ERRC_sp_chunk,
-                                     .auxiliary = res};
-          *err = tsc_err_ok();
+          tsc_res *inner = malloc(sizeof *inner);
+          if (inner) {
+            *inner =
+                (tsc_res){.curlm = {.type = TSC_RES_TYPE_curlm, .errc = res}};
+          }
+          req->result = (tsc_res){.status = {.type = TSC_RES_TYPE_status,
+                                             .status = TSC_STATUS_sp_chunk},
+                                  .inner = inner};
+          *err = tsc_mkres_ok();
           return req;
         }
         ++thrd_ctx->num_running;
@@ -367,22 +379,26 @@ tek_sc_sp_multi_chunk_req *tek_sc_sp_multi_dlr_process(tek_sc_sp_multi_dlr *dlr,
       break;
     }
     if (!poll) {
-      *err = tsc_err_ok();
+      *err = tsc_mkres_ok();
       return nullptr;
     }
     res = curl_multi_poll(curlm, nullptr, 0, timeout, nullptr);
     if (atomic_load_explicit(&dlr->cancel_flag, memory_order_relaxed)) {
-      *err = tsc_err_basic(TEK_SC_ERRC_paused);
+      *err = tsc_mkres_basic(TSC_STATUS_paused);
       return nullptr;
     }
     if (res != CURLM_OK) {
-      *err = (tek_sc_err){.type = TEK_SC_ERR_TYPE_curlm,
-                          .primary = TEK_SC_ERRC_sp_chunk,
-                          .auxiliary = res};
+      tsc_res *inner = malloc(sizeof *inner);
+      if (inner) {
+        *inner = (tsc_res){.curlm = {.type = TSC_RES_TYPE_curlm, .errc = res}};
+      }
+      *err = (tsc_res){.status = {.type = TSC_RES_TYPE_status,
+                                  .status = TSC_STATUS_sp_chunk},
+                       .inner = inner};
       return nullptr;
     }
   }
-  *err = tsc_err_ok();
+  *err = tsc_mkres_ok();
   // Process the completed request, if it failed with non-critical error,
   //    re-submit it and process next one if available.
   for (int64_t timestamp = 0;;) {
@@ -402,7 +418,7 @@ tek_sc_sp_multi_chunk_req *tek_sc_sp_multi_dlr_process(tek_sc_sp_multi_dlr *dlr,
     if (req_res == CURLE_OK) {
       auto const decode_res = tek_sc_sp_decode_chunk(
           &thrd_ctx->dec_ctx, req->comp_data, req->data, req->chunk);
-      if (tek_sc_err_success(&decode_res) ||
+      if (tsc_res_ok(&decode_res) ||
           inst->num_retries >= TSCP_MAX_NUM_RETRIES - 1) {
         inst->req = nullptr;
         inst->num_retries = 0;
@@ -437,9 +453,9 @@ tek_sc_sp_multi_chunk_req *tek_sc_sp_multi_dlr_process(tek_sc_sp_multi_dlr *dlr,
                                    tsci_sp_cb_cdn_auth_token, 5000);
       if (!tsci_os_futex_wait(&cat_req.futex, 0, 6000)) {
         cat_req.data.result =
-            tsc_err_sub(TEK_SC_ERRC_cm_cdn_auth_token, TEK_SC_ERRC_cm_timeout);
+            tsc_mkres_sub(TSC_STATUS_cm_cdn_auth_token, TSC_STATUS_cm_timeout);
       }
-      if (!tek_sc_err_success(&cat_req.data.result)) {
+      if (!tsc_res_ok(&cat_req.data.result)) {
         inst->req = nullptr;
         inst->num_retries = 0;
         --thrd_ctx->num_active;
@@ -470,11 +486,22 @@ tek_sc_sp_multi_chunk_req *tek_sc_sp_multi_dlr_process(tek_sc_sp_multi_dlr *dlr,
       --thrd_ctx->num_active;
       char *url_buf = nullptr;
       curl_url_get(inst->curlu, CURLUPART_URL, &url_buf, 0);
-      req->result = (tek_sc_err){.type = TEK_SC_ERR_TYPE_curle,
-                                 .primary = TEK_SC_ERRC_sp_chunk,
-                                 .auxiliary = req_res,
-                                 .extra = (int)status,
-                                 .uri = url_buf};
+      auto const url_size = url_buf ? (strlen(url_buf) + 1) : 0;
+      tsc_res *inner = malloc(sizeof *inner + url_size);
+      if (inner) {
+        memcpy(&inner[1], url_buf, url_size);
+        *inner = (tsc_res){
+            .curle = {.type = TSC_RES_TYPE_curle,
+                      .errc = req_res,
+                      .http_status = status,
+                      .url = url_size ? (const char *)&inner[1] : nullptr}};
+      }
+      if (url_buf) {
+        curl_free(url_buf);
+      }
+      req->result = (tsc_res){.status = {.type = TSC_RES_TYPE_status,
+                                         .status = TSC_STATUS_sp_chunk},
+                              .inner = inner};
       return req;
     }
     switch (status) {
@@ -523,9 +550,13 @@ tek_sc_sp_multi_chunk_req *tek_sc_sp_multi_dlr_process(tek_sc_sp_multi_dlr *dlr,
       inst->req = nullptr;
       inst->num_retries = 0;
       --thrd_ctx->num_active;
-      req->result = (tek_sc_err){.type = TEK_SC_ERR_TYPE_curlm,
-                                 .primary = TEK_SC_ERRC_sp_chunk,
-                                 .auxiliary = res};
+      tsc_res *inner = malloc(sizeof *inner);
+      if (inner) {
+        *inner = (tsc_res){.curlm = {.type = TSC_RES_TYPE_curlm, .errc = res}};
+      }
+      req->result = (tsc_res){.status = {.type = TSC_RES_TYPE_status,
+                                         .status = TSC_STATUS_sp_chunk},
+                              .inner = inner};
       return req;
     }
     ++thrd_ctx->num_running;

@@ -1,6 +1,6 @@
 //===-- dump.c - content file dumping implementation ----------------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -20,8 +20,8 @@
 #include "os.h"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 
 #include <inttypes.h>
 #include <stddef.h>
@@ -210,17 +210,17 @@ static const char *_Nonnull tscl_get_dd_status_str(
 static bool tscl_load_manifest(const tsc_item_id *_Nonnull item_id,
                                uint64_t manifest_id,
                                tek_sc_depot_manifest *_Nonnull manifest) {
-  tek_sc_os_char file_path[66];
+  tsc_os_char file_path[66];
   if (item_id->ws_item_id) {
-    TSCL_OS_SNPRINTF(
-        file_path, sizeof file_path / sizeof *file_path,
-        TEK_SC_OS_STR("manifests" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
-                      "-%" PRIx32 "-%" PRIx64 "_%" PRIx64 ".zst"),
-        item_id->app_id, item_id->depot_id, item_id->ws_item_id, manifest_id);
+    TSCL_OS_SNPRINTF(file_path, sizeof file_path / sizeof *file_path,
+                     TSC_OS_STR("manifests" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32 "-%" PRIx64 "_%" PRIx64 ".zst"),
+                     item_id->app_id, item_id->depot_id, item_id->ws_item_id,
+                     manifest_id);
   } else {
     TSCL_OS_SNPRINTF(file_path, sizeof file_path / sizeof *file_path,
-                     TEK_SC_OS_STR("manifests" TSCL_OS_PATH_SEP_CHAR_STR
-                                   "%" PRIx32 "-%" PRIx32 "_%" PRIx64 ".zst"),
+                     TSC_OS_STR("manifests" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32 "_%" PRIx64 ".zst"),
                      item_id->app_id, item_id->depot_id, manifest_id);
   }
   auto const file_handle =
@@ -228,16 +228,16 @@ static bool tscl_load_manifest(const tsc_item_id *_Nonnull item_id,
   if (file_handle == TSCL_OS_INVALID_HANDLE) {
     auto const err =
         tscl_os_io_err_at(tscl_g_ctx.am->data_dir_handle, file_path,
-                          TEK_SC_ERRC_manifest_deserialize,
-                          tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+                          TSC_STATUS_manifest_deserialize,
+                          tscl_os_get_last_error(), TSC_IO_TYPE_open);
     tscl_print_err(&err);
     return false;
   }
   auto const file_size = tscl_os_file_get_size(file_handle);
   if (file_size == SIZE_MAX) {
     auto const err =
-        tscl_os_io_err(file_handle, TEK_SC_ERRC_manifest_deserialize,
-                       tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_get_size);
+        tscl_os_io_err(file_handle, TSC_STATUS_manifest_deserialize,
+                       tscl_os_get_last_error(), TSC_IO_TYPE_get_size);
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
     return false;
@@ -245,15 +245,15 @@ static bool tscl_load_manifest(const tsc_item_id *_Nonnull item_id,
   auto const file_buf = tscl_os_mem_alloc(file_size);
   if (!file_buf) {
     auto const err =
-        tscl_err_os(TEK_SC_ERRC_mem_alloc, tscl_os_get_last_error());
+        tscl_err_os(TSC_STATUS_mem_alloc, tscl_os_get_last_error());
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
     return false;
   }
   if (!tscl_os_file_read(file_handle, file_buf, file_size)) {
     auto const err =
-        tscl_os_io_err(file_handle, TEK_SC_ERRC_manifest_deserialize,
-                       tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_read);
+        tscl_os_io_err(file_handle, TSC_STATUS_manifest_deserialize,
+                       tscl_os_get_last_error(), TSC_IO_TYPE_read);
     tscl_os_mem_free(file_buf, file_size);
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
@@ -265,14 +265,14 @@ static bool tscl_load_manifest(const tsc_item_id *_Nonnull item_id,
       uncomp_size == ZSTD_CONTENTSIZE_ERROR) {
     tscl_os_mem_free(file_buf, file_size);
     auto const err =
-        tsc_err_sub(TEK_SC_ERRC_manifest_deserialize, TEK_SC_ERRC_zstd);
+        tsc_mkres_sub(TSC_STATUS_manifest_deserialize, TSC_STATUS_zstd);
     tscl_print_err(&err);
     return false;
   }
   auto const uncomp_buf = tscl_os_mem_alloc(uncomp_size);
   if (!uncomp_buf) {
     auto const err =
-        tscl_err_os(TEK_SC_ERRC_mem_alloc, tscl_os_get_last_error());
+        tscl_err_os(TSC_STATUS_mem_alloc, tscl_os_get_last_error());
     tscl_os_mem_free(file_buf, file_size);
     tscl_print_err(&err);
     return false;
@@ -283,13 +283,13 @@ static bool tscl_load_manifest(const tsc_item_id *_Nonnull item_id,
   if (decomp_res != uncomp_size) {
     tscl_os_mem_free(uncomp_buf, uncomp_size);
     auto const err =
-        tsc_err_sub(TEK_SC_ERRC_manifest_deserialize, TEK_SC_ERRC_zstd);
+        tsc_mkres_sub(TSC_STATUS_manifest_deserialize, TSC_STATUS_zstd);
     tscl_print_err(&err);
     return false;
   }
   auto const res = tek_sc_dm_deserialize(uncomp_buf, uncomp_size, manifest);
   tscl_os_mem_free(uncomp_buf, uncomp_size);
-  if (!tek_sc_err_success(&res)) {
+  if (!tsc_res_ok(&res)) {
     tscl_print_err(&res);
     return false;
   }
@@ -314,35 +314,33 @@ static bool tscl_load_patch(const tsc_item_id *_Nonnull item_id,
                             const tek_sc_depot_manifest *_Nonnull src_man,
                             const tek_sc_depot_manifest *_Nonnull tgt_man,
                             tek_sc_depot_patch *_Nonnull patch) {
-  tek_sc_os_char file_path[46];
+  tsc_os_char file_path[46];
   if (item_id->ws_item_id) {
-    TSCL_OS_SNPRINTF(
-        file_path, sizeof file_path / sizeof *file_path,
-        TEK_SC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32 "-%" PRIx32
-                      "-%" PRIx64 TSCL_OS_PATH_SEP_CHAR_STR "patch"),
-        item_id->app_id, item_id->depot_id, item_id->ws_item_id);
+    TSCL_OS_SNPRINTF(file_path, sizeof file_path / sizeof *file_path,
+                     TSC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32
+                                "-%" PRIx64 TSCL_OS_PATH_SEP_CHAR_STR "patch"),
+                     item_id->app_id, item_id->depot_id, item_id->ws_item_id);
   } else {
     TSCL_OS_SNPRINTF(file_path, sizeof file_path / sizeof *file_path,
-                     TEK_SC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
-                                   "-%" PRIx32 TSCL_OS_PATH_SEP_CHAR_STR
-                                   "patch"),
+                     TSC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32 TSCL_OS_PATH_SEP_CHAR_STR "patch"),
                      item_id->app_id, item_id->depot_id);
   }
   auto file_handle =
       tscl_os_file_open_at(tscl_g_ctx.am->data_dir_handle, file_path);
   if (file_handle == TSCL_OS_INVALID_HANDLE) {
-    auto const err =
-        tscl_os_io_err_at(tscl_g_ctx.am->data_dir_handle, file_path,
-                          TEK_SC_ERRC_patch_deserialize,
-                          tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+    auto const err = tscl_os_io_err_at(
+        tscl_g_ctx.am->data_dir_handle, file_path, TSC_STATUS_patch_deserialize,
+        tscl_os_get_last_error(), TSC_IO_TYPE_open);
     tscl_print_err(&err);
     return false;
   }
   auto const file_size = tscl_os_file_get_size(file_handle);
   if (file_size == SIZE_MAX) {
     auto const err =
-        tscl_os_io_err(file_handle, TEK_SC_ERRC_patch_deserialize,
-                       tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_get_size);
+        tscl_os_io_err(file_handle, TSC_STATUS_patch_deserialize,
+                       tscl_os_get_last_error(), TSC_IO_TYPE_get_size);
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
     return false;
@@ -350,15 +348,14 @@ static bool tscl_load_patch(const tsc_item_id *_Nonnull item_id,
   auto const file_buf = tscl_os_mem_alloc(file_size);
   if (!file_buf) {
     auto const err =
-        tscl_err_os(TEK_SC_ERRC_mem_alloc, tscl_os_get_last_error());
+        tscl_err_os(TSC_STATUS_mem_alloc, tscl_os_get_last_error());
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
     return false;
   }
   if (!tscl_os_file_read(file_handle, file_buf, file_size)) {
-    auto const err =
-        tscl_os_io_err(file_handle, TEK_SC_ERRC_patch_deserialize,
-                       tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_read);
+    auto const err = tscl_os_io_err(file_handle, TSC_STATUS_patch_deserialize,
+                                    tscl_os_get_last_error(), TSC_IO_TYPE_read);
     tscl_os_mem_free(file_buf, file_size);
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
@@ -368,7 +365,7 @@ static bool tscl_load_patch(const tsc_item_id *_Nonnull item_id,
   auto const res =
       tek_sc_dp_deserialize(file_buf, file_size, src_man, tgt_man, patch);
   tscl_os_mem_free(file_buf, file_size);
-  if (!tek_sc_err_success(&res)) {
+  if (!tsc_res_ok(&res)) {
     tscl_print_err(&res);
     return false;
   }
@@ -389,34 +386,33 @@ static bool tscl_load_patch(const tsc_item_id *_Nonnull item_id,
 static bool tscl_load_vcache(const tsc_item_id *_Nonnull item_id,
                              const tek_sc_depot_manifest *_Nonnull manifest,
                              tek_sc_verification_cache *_Nonnull vcache) {
-  tek_sc_os_char file_path[47];
+  tsc_os_char file_path[47];
   if (item_id->ws_item_id) {
-    TSCL_OS_SNPRINTF(
-        file_path, sizeof file_path / sizeof *file_path,
-        TEK_SC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32 "-%" PRIx32
-                      "-%" PRIx64 TSCL_OS_PATH_SEP_CHAR_STR "vcache"),
-        item_id->app_id, item_id->depot_id, item_id->ws_item_id);
+    TSCL_OS_SNPRINTF(file_path, sizeof file_path / sizeof *file_path,
+                     TSC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32
+                                "-%" PRIx64 TSCL_OS_PATH_SEP_CHAR_STR "vcache"),
+                     item_id->app_id, item_id->depot_id, item_id->ws_item_id);
   } else {
     TSCL_OS_SNPRINTF(file_path, sizeof file_path / sizeof *file_path,
-                     TEK_SC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
-                                   "-%" PRIx32 TSCL_OS_PATH_SEP_CHAR_STR
-                                   "vcache"),
+                     TSC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32 TSCL_OS_PATH_SEP_CHAR_STR "vcache"),
                      item_id->app_id, item_id->depot_id);
   }
   auto file_handle =
       tscl_os_file_open_at(tscl_g_ctx.am->data_dir_handle, file_path);
   if (file_handle == TSCL_OS_INVALID_HANDLE) {
     auto const err = tscl_os_io_err_at(
-        tscl_g_ctx.am->data_dir_handle, file_path, TEK_SC_ERRC_vc_deserialize,
-        tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+        tscl_g_ctx.am->data_dir_handle, file_path, TSC_STATUS_vc_deserialize,
+        tscl_os_get_last_error(), TSC_IO_TYPE_open);
     tscl_print_err(&err);
     return false;
   }
   auto const file_size = tscl_os_file_get_size(file_handle);
   if (file_size == SIZE_MAX) {
     auto const err =
-        tscl_os_io_err(file_handle, TEK_SC_ERRC_vc_deserialize,
-                       tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_get_size);
+        tscl_os_io_err(file_handle, TSC_STATUS_vc_deserialize,
+                       tscl_os_get_last_error(), TSC_IO_TYPE_get_size);
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
     return false;
@@ -424,15 +420,14 @@ static bool tscl_load_vcache(const tsc_item_id *_Nonnull item_id,
   auto const file_buf = tscl_os_mem_alloc(file_size);
   if (!file_buf) {
     auto const err =
-        tscl_err_os(TEK_SC_ERRC_mem_alloc, tscl_os_get_last_error());
+        tscl_err_os(TSC_STATUS_mem_alloc, tscl_os_get_last_error());
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
     return false;
   }
   if (!tscl_os_file_read(file_handle, file_buf, file_size)) {
-    auto const err =
-        tscl_os_io_err(file_handle, TEK_SC_ERRC_vc_deserialize,
-                       tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_read);
+    auto const err = tscl_os_io_err(file_handle, TSC_STATUS_vc_deserialize,
+                                    tscl_os_get_last_error(), TSC_IO_TYPE_read);
     tscl_os_mem_free(file_buf, file_size);
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
@@ -441,7 +436,7 @@ static bool tscl_load_vcache(const tsc_item_id *_Nonnull item_id,
   tscl_os_close_handle(file_handle);
   auto const res = tek_sc_vc_deserialize(file_buf, file_size, manifest, vcache);
   tscl_os_mem_free(file_buf, file_size);
-  if (!tek_sc_err_success(&res)) {
+  if (!tsc_res_ok(&res)) {
     tscl_print_err(&res);
     return false;
   }
@@ -469,35 +464,33 @@ static bool tscl_load_delta(const tsc_item_id *_Nonnull item_id,
                             const tek_sc_depot_manifest *_Nonnull tgt_man,
                             const tek_sc_depot_patch *_Nullable patch,
                             tek_sc_depot_delta *_Nonnull delta) {
-  tek_sc_os_char file_path[46];
+  tsc_os_char file_path[46];
   if (item_id->ws_item_id) {
-    TSCL_OS_SNPRINTF(
-        file_path, sizeof file_path / sizeof *file_path,
-        TEK_SC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32 "-%" PRIx32
-                      "-%" PRIx64 TSCL_OS_PATH_SEP_CHAR_STR "delta"),
-        item_id->app_id, item_id->depot_id, item_id->ws_item_id);
+    TSCL_OS_SNPRINTF(file_path, sizeof file_path / sizeof *file_path,
+                     TSC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32
+                                "-%" PRIx64 TSCL_OS_PATH_SEP_CHAR_STR "delta"),
+                     item_id->app_id, item_id->depot_id, item_id->ws_item_id);
   } else {
     TSCL_OS_SNPRINTF(file_path, sizeof file_path / sizeof *file_path,
-                     TEK_SC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
-                                   "-%" PRIx32 TSCL_OS_PATH_SEP_CHAR_STR
-                                   "delta"),
+                     TSC_OS_STR("jobs" TSCL_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32 TSCL_OS_PATH_SEP_CHAR_STR "delta"),
                      item_id->app_id, item_id->depot_id);
   }
   auto file_handle =
       tscl_os_file_open_at(tscl_g_ctx.am->data_dir_handle, file_path);
   if (file_handle == TSCL_OS_INVALID_HANDLE) {
-    auto const err =
-        tscl_os_io_err_at(tscl_g_ctx.am->data_dir_handle, file_path,
-                          TEK_SC_ERRC_delta_deserialize,
-                          tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+    auto const err = tscl_os_io_err_at(
+        tscl_g_ctx.am->data_dir_handle, file_path, TSC_STATUS_delta_deserialize,
+        tscl_os_get_last_error(), TSC_IO_TYPE_open);
     tscl_print_err(&err);
     return false;
   }
   auto const file_size = tscl_os_file_get_size(file_handle);
   if (file_size == SIZE_MAX) {
     auto const err =
-        tscl_os_io_err(file_handle, TEK_SC_ERRC_delta_deserialize,
-                       tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_get_size);
+        tscl_os_io_err(file_handle, TSC_STATUS_delta_deserialize,
+                       tscl_os_get_last_error(), TSC_IO_TYPE_get_size);
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
     return false;
@@ -505,15 +498,14 @@ static bool tscl_load_delta(const tsc_item_id *_Nonnull item_id,
   auto const file_buf = tscl_os_mem_alloc(file_size);
   if (!file_buf) {
     auto const err =
-        tscl_err_os(TEK_SC_ERRC_mem_alloc, tscl_os_get_last_error());
+        tscl_err_os(TSC_STATUS_mem_alloc, tscl_os_get_last_error());
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
     return false;
   }
   if (!tscl_os_file_read(file_handle, file_buf, file_size)) {
-    auto const err =
-        tscl_os_io_err(file_handle, TEK_SC_ERRC_delta_deserialize,
-                       tscl_os_get_last_error(), TEK_SC_ERR_IO_TYPE_read);
+    auto const err = tscl_os_io_err(file_handle, TSC_STATUS_delta_deserialize,
+                                    tscl_os_get_last_error(), TSC_IO_TYPE_read);
     tscl_os_mem_free(file_buf, file_size);
     tscl_os_close_handle(file_handle);
     tscl_print_err(&err);
@@ -523,7 +515,7 @@ static bool tscl_load_delta(const tsc_item_id *_Nonnull item_id,
   auto const res = tek_sc_dd_deserialize(file_buf, file_size, src_man, tgt_man,
                                          patch, delta);
   tscl_os_mem_free(file_buf, file_size);
-  if (!tek_sc_err_success(&res)) {
+  if (!tsc_res_ok(&res)) {
     tscl_print_err(&res);
     return false;
   }
@@ -544,7 +536,7 @@ static void tscl_dump_manifest_dir(const tek_sc_dm_dir *_Nonnull dir,
   // L18N: First part of directory entry string, which is followed by a
   //    whitespace and directory name
   fprintf(ctx->file, "%s \"%" TSCL_OS_PRI_str "\" ", tsc_gettext("Directory"),
-          dir->name ? dir->name : TEK_SC_OS_STR("[ROOT]"));
+          dir->name ? dir->name : TSC_OS_STR("[ROOT]"));
   // L18N: The last part of directory entry string, %u are respective numbers
   fprintf(ctx->file, tsc_gettext("(%u files; %u subdirectories)\n"),
           dir->num_files, dir->num_subdirs);
@@ -636,7 +628,7 @@ static void tscl_dump_vcache_dir(const tek_sc_verification_cache *_Nonnull vc,
   // L18N: First part of directory entry string, which is followed by a
   //    whitespace and directory name
   fprintf(ctx->file, "%s \"%" TSCL_OS_PRI_str "\" ", tsc_gettext("Directory"),
-          dir->name ? dir->name : TEK_SC_OS_STR("[ROOT]"));
+          dir->name ? dir->name : TSC_OS_STR("[ROOT]"));
   auto const vc_dir = &vc->dirs[dir - vc->manifest->dirs];
   if (vc_dir->status == TEK_SC_JOB_ENTRY_STATUS_pending) {
     fprintf(ctx->file,
@@ -791,7 +783,7 @@ static void tscl_dump_delta_dir(const tek_sc_dd_dir *_Nonnull dir,
   // L18N: First part of directory entry string, which is followed by a
   //    whitespace and directory name
   fprintf(ctx->file, "%s \"%" TSCL_OS_PRI_str "\" ", tsc_gettext("Directory"),
-          dir->dir->name ? dir->dir->name : TEK_SC_OS_STR("[ROOT]"));
+          dir->dir->name ? dir->dir->name : TSC_OS_STR("[ROOT]"));
   char flags_str[256];
   flags_str[0] = '\0';
   bool first_flag = true;

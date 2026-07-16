@@ -18,7 +18,7 @@
 #include "common/error.h"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "tek/steamclient/cm/emsg.pb.h"
 #include "tek/steamclient/cm/message_header.pb.h"
 #include "tek/steamclient/cm/msg_payloads/auth_common.pb.h"
@@ -70,9 +70,9 @@ operator|=(tek_sc_cm_auth_confirmation_type &left,
 /// Create a @ref auth_data with specified error.
 ///
 /// @param [in] err
-///    A @ref tek_sc_err to include into data.
+///    A @ref tsc_res to include into data.
 /// @return A @ref auth_data with specified error.
-static constexpr auth_data auth_data_err(const tek_sc_err &&err) noexcept {
+static constexpr auth_data auth_data_err(const tsc_res &&err) noexcept {
   return {.status = TEK_SC_CM_AUTH_STATUS_completed,
           .confirmation_types{},
           .url{},
@@ -85,17 +85,17 @@ static constexpr auth_data auth_data_err(const tek_sc_err &&err) noexcept {
 /// @param errc
 ///    The error code indicating failed operation.
 /// @return A @ref auth_data for specified error code.
-static constexpr auth_data auth_data_errc(tek_sc_errc errc) noexcept {
-  return auth_data_err(tsc_err_sub(TEK_SC_ERRC_cm_auth, errc));
+static inline auth_data auth_data_errc(tsc_status errc) noexcept {
+  return auth_data_err(tsc_mkres_sub(TSC_STATUS_cm_auth, errc));
 }
 
 /// Create a @ref tek_sc_cm_data_renew_token with specified error.
 ///
 /// @param [in] err
-///    A @ref tek_sc_err to include into data.
+///    A @ref tsc_res to include into data.
 /// @return A @ref tek_sc_cm_data_renew_token with specified error.
 static constexpr tek_sc_cm_data_renew_token
-renew_data_err(const tek_sc_err &&err) noexcept {
+renew_data_err(const tsc_res &&err) noexcept {
   return {.new_token{}, .result{err}};
 }
 
@@ -104,9 +104,9 @@ renew_data_err(const tek_sc_err &&err) noexcept {
 /// @param errc
 ///    The error code indicating failed operation.
 /// @return A @ref tek_sc_cm_data_renew_token for specified error code.
-static constexpr tek_sc_cm_data_renew_token
-renew_data_errc(tek_sc_errc errc) noexcept {
-  return renew_data_err(tsc_err_sub(TEK_SC_ERRC_cm_token_renew, errc));
+static inline tek_sc_cm_data_renew_token
+renew_data_errc(tsc_status errc) noexcept {
+  return renew_data_err(tsc_mkres_sub(TSC_STATUS_cm_token_renew, errc));
 }
 
 /// Release and destroy CM connections's authentication session context.
@@ -146,20 +146,20 @@ static void release_auth_ctx(cm_conn &conn) {
 /// Handle an authentication session response message timeout.
 static void timeout_auth(cm_conn &conn, msg_await_entry &entry) {
   release_auth_ctx(conn);
-  auto data{auth_data_errc(TEK_SC_ERRC_cm_timeout)};
+  auto data{auth_data_errc(TSC_STATUS_cm_timeout)};
   entry.cb(&conn, &data, conn.user_data);
 }
 
 /// Handle a renew token response message timeout.
 static void timeout_renew(cm_conn &conn, msg_await_entry &entry) {
-  auto data{renew_data_errc(TEK_SC_ERRC_cm_timeout)};
+  auto data{renew_data_errc(TSC_STATUS_cm_timeout)};
   entry.cb(&conn, &data, conn.user_data);
 }
 
 /// Handle an encrypted app ticket response message timeout.
 static void timeout_eat(cm_conn &conn, msg_await_entry &entry) {
   reinterpret_cast<tek_sc_cm_data_enc_app_ticket *>(entry.inout_data)->result =
-      tsc_err_sub(TEK_SC_ERRC_cm_enc_app_ticket, TEK_SC_ERRC_cm_timeout);
+      tsc_mkres_sub(TSC_STATUS_cm_enc_app_ticket, TSC_STATUS_cm_timeout);
   entry.cb(&conn, entry.inout_data, conn.user_data);
 }
 
@@ -188,14 +188,14 @@ static bool handle_basvc(cm_conn &conn, const MessageHeader &header,
   if (const auto eresult{static_cast<tek_sc_cm_eresult>(header.eresult())};
       eresult != TEK_SC_CM_ERESULT_ok) {
     release_auth_ctx(conn);
-    auto data_ap{auth_data_err(err(TEK_SC_ERRC_cm_auth, eresult))};
+    auto data_ap{auth_data_err(err(TSC_STATUS_cm_auth, eresult))};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
   msg_payloads::BeginAuthSessionViaCredentialsResponse payload;
   if (!payload.ParseFromArray(data, size)) {
     release_auth_ctx(conn);
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_protobuf_deserialize)};
+    auto data_ap{auth_data_errc(TSC_STATUS_protobuf_deserialize)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -210,7 +210,7 @@ static bool handle_basvc(cm_conn &conn, const MessageHeader &header,
   // Schedule the first status request
   if (uv_timer_init(conn.ctx.loop, &actx->status_timer.timer) != 0) {
     release_auth_ctx(conn);
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_mem_alloc)};
+    auto data_ap{auth_data_errc(TSC_STATUS_mem_alloc)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -221,7 +221,7 @@ static bool handle_basvc(cm_conn &conn, const MessageHeader &header,
   if (uv_timer_start(&actx->status_timer.timer, send_status_req,
                      actx->polling_interval, 0) != 0) {
     release_auth_ctx(conn);
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_mem_alloc)};
+    auto data_ap{auth_data_errc(TSC_STATUS_mem_alloc)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -272,7 +272,7 @@ static bool handle_basvq(cm_conn &conn, const MessageHeader &,
                          cb_func *_Nonnull cb, void *) {
   msg_payloads::BeginAuthSessionViaQrResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_protobuf_deserialize)};
+    auto data_ap{auth_data_errc(TSC_STATUS_protobuf_deserialize)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -286,7 +286,7 @@ static bool handle_basvq(cm_conn &conn, const MessageHeader &,
   // Schedule the first status request
   if (uv_timer_init(conn.ctx.loop, &actx->status_timer.timer) != 0) {
     release_auth_ctx(conn);
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_mem_alloc)};
+    auto data_ap{auth_data_errc(TSC_STATUS_mem_alloc)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -297,7 +297,7 @@ static bool handle_basvq(cm_conn &conn, const MessageHeader &,
   if (uv_timer_start(&actx->status_timer.timer, send_status_req,
                      actx->polling_interval, 0) != 0) {
     release_auth_ctx(conn);
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_mem_alloc)};
+    auto data_ap{auth_data_errc(TSC_STATUS_mem_alloc)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -329,13 +329,13 @@ static bool handle_gatfa(cm_conn &conn, const MessageHeader &,
                          cb_func *_Nonnull cb, void *) {
   msg_payloads::GenerateAccessTokenForAppResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    auto data_renew{renew_data_errc(TEK_SC_ERRC_protobuf_deserialize)};
+    auto data_renew{renew_data_errc(TSC_STATUS_protobuf_deserialize)};
     cb(&conn, &data_renew, conn.user_data);
     return true;
   }
   tek_sc_cm_data_renew_token data_renew{
       .new_token = payload.has_token() ? payload.token().data() : nullptr,
-      .result{tsc_err_ok()}};
+      .result{tsc_mkres_ok()}};
   cb(&conn, &data_renew, conn.user_data);
   return true;
 }
@@ -358,7 +358,7 @@ static bool handle_gprpk(cm_conn &conn, const MessageHeader &,
                          cb_func *_Nonnull cb, void *) {
   msg_payloads::GetPasswordRsaPublicKeyResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_protobuf_deserialize)};
+    auto data_ap{auth_data_errc(TSC_STATUS_protobuf_deserialize)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -444,7 +444,7 @@ static bool handle_gprpk(cm_conn &conn, const MessageHeader &,
   } // Password encryption scope
 encrypt_err:;
   {
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_cm_pass_encryption)};
+    auto data_ap{auth_data_errc(TSC_STATUS_cm_pass_encryption)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -472,9 +472,9 @@ encrypt_success:;
   device_details.set_os_type(conn.ctx.os_type);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_basvc, cb, timeout_auth)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_auth>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_auth>(
           std::move(msg), it->second, actx->timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -510,7 +510,7 @@ static bool handle_pass(cm_conn &conn, const MessageHeader &,
   }
   msg_payloads::PollAuthSessionStatusResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_protobuf_deserialize)};
+    auto data_ap{auth_data_errc(TSC_STATUS_protobuf_deserialize)};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -521,7 +521,7 @@ static bool handle_pass(cm_conn &conn, const MessageHeader &,
                       .confirmation_types{},
                       .url{},
                       .token = payload.refresh_token().data(),
-                      .result{tsc_err_ok()}};
+                      .result{tsc_mkres_ok()}};
     cb(&conn, &data_ap, conn.user_data);
     return true;
   }
@@ -541,7 +541,7 @@ static bool handle_pass(cm_conn &conn, const MessageHeader &,
   if (uv_timer_start(&actx->status_timer.timer, send_status_req,
                      actx->polling_interval, 0) != 0) {
     release_auth_ctx(conn);
-    auto data_ap{auth_data_errc(TEK_SC_ERRC_mem_alloc)};
+    auto data_ap{auth_data_errc(TSC_STATUS_mem_alloc)};
     cb(&conn, &data_ap, conn.user_data);
   }
   return true;
@@ -569,14 +569,14 @@ static bool handle_reat(cm_conn &conn, const MessageHeader &,
       reinterpret_cast<tek_sc_cm_data_enc_app_ticket *>(inout_data)};
   msg_payloads::RequestEncryptedAppTicketResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    data_eat->result = tsc_err_sub(TEK_SC_ERRC_cm_enc_app_ticket,
-                                   TEK_SC_ERRC_protobuf_deserialize);
+    data_eat->result = tsc_mkres_sub(TSC_STATUS_cm_enc_app_ticket,
+                                     TSC_STATUS_protobuf_deserialize);
     cb(&conn, data_eat, conn.user_data);
     return true;
   }
   if (const auto eresult{static_cast<tek_sc_cm_eresult>(payload.eresult())};
       eresult != TEK_SC_CM_ERESULT_ok) {
-    data_eat->result = err(TEK_SC_ERRC_cm_enc_app_ticket, eresult);
+    data_eat->result = err(TSC_STATUS_cm_enc_app_ticket, eresult);
     cb(&conn, data_eat, conn.user_data);
     return true;
   }
@@ -587,8 +587,8 @@ static bool handle_reat(cm_conn &conn, const MessageHeader &,
     data_eat->data_size = ticket.ByteSizeLong();
     data_buf.reset(new unsigned char[data_eat->data_size]);
     if (!ticket.SerializeToArray(data_buf.get(), data_eat->data_size)) {
-      data_eat->result = tsc_err_sub(TEK_SC_ERRC_cm_enc_app_ticket,
-                                     TEK_SC_ERRC_protobuf_serialize);
+      data_eat->result = tsc_mkres_sub(TSC_STATUS_cm_enc_app_ticket,
+                                       TSC_STATUS_protobuf_serialize);
       cb(&conn, data_eat, conn.user_data);
       return true;
     }
@@ -597,7 +597,7 @@ static bool handle_reat(cm_conn &conn, const MessageHeader &,
     data_eat->data_size = 0;
     data_eat->data = nullptr;
   }
-  data_eat->result = tsc_err_ok();
+  data_eat->result = tsc_mkres_ok();
   //  Report results via callback
   cb(&conn, data_eat, conn.user_data);
   return true;
@@ -618,9 +618,9 @@ static void send_status_req(uv_timer_t *timer) {
   auto &conn{actx.status_timer.conn};
   const auto cb{actx.status_timer.cb};
   const auto it{conn.setup_a_entry(job_id, handle_pass, cb, timeout_auth)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_auth>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_auth>(
           std::move(msg), it->second, actx.polling_interval)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -693,7 +693,7 @@ void tek_sc_cm_auth_credentials(tek_sc_cm_client *client,
   auto &conn{client->conn};
   // Ensure that the client is connected
   if (conn.state.load(std::memory_order::relaxed) < conn_state::connected) {
-    auto data{auth_data_errc(TEK_SC_ERRC_cm_not_connected)};
+    auto data{auth_data_errc(TSC_STATUS_cm_not_connected)};
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -714,7 +714,7 @@ void tek_sc_cm_auth_credentials(tek_sc_cm_client *client,
           expected, actx, std::memory_order::release,
           std::memory_order::relaxed)) {
     delete actx;
-    auto data{auth_data_errc(TEK_SC_ERRC_cm_another_auth)};
+    auto data{auth_data_errc(TSC_STATUS_cm_another_auth)};
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -727,9 +727,9 @@ void tek_sc_cm_auth_credentials(tek_sc_cm_client *client,
   msg.payload.set_account_name(account_name);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_gprpk, cb, timeout_auth)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_auth>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_auth>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -747,7 +747,7 @@ void tek_sc_cm_auth_qr(tek_sc_cm_client *client, const char *device_name,
   auto &conn{client->conn};
   // Ensure that the client is connected
   if (conn.state.load(std::memory_order::relaxed) < conn_state::connected) {
-    auto data{auth_data_errc(TEK_SC_ERRC_cm_not_connected)};
+    auto data{auth_data_errc(TSC_STATUS_cm_not_connected)};
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -768,7 +768,7 @@ void tek_sc_cm_auth_qr(tek_sc_cm_client *client, const char *device_name,
           expected, actx, std::memory_order::release,
           std::memory_order::relaxed)) {
     delete actx;
-    auto data{auth_data_errc(TEK_SC_ERRC_cm_another_auth)};
+    auto data{auth_data_errc(TSC_STATUS_cm_another_auth)};
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -786,9 +786,9 @@ void tek_sc_cm_auth_qr(tek_sc_cm_client *client, const char *device_name,
   msg.payload.set_website_id("Client");
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_basvq, cb, timeout_auth)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_auth>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_auth>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -801,16 +801,15 @@ void tek_sc_cm_auth_qr(tek_sc_cm_client *client, const char *device_name,
   }
 }
 
-tek_sc_err
-tek_sc_cm_auth_submit_code(tek_sc_cm_client *client,
-                           tek_sc_cm_auth_confirmation_type code_type,
-                           const char *code) {
+tsc_res tek_sc_cm_auth_submit_code(tek_sc_cm_client *client,
+                                   tek_sc_cm_auth_confirmation_type code_type,
+                                   const char *code) {
   auto &conn{client->conn};
   // Ensure that there is an active auth session
   const auto actx{conn.auth_ctx.load(std::memory_order::acquire)};
   if (!actx) {
-    return tsc_err_sub(TEK_SC_ERRC_cm_submit_code,
-                       TEK_SC_ERRC_cm_not_connected);
+    return tsc_mkres_sub(TSC_STATUS_cm_submit_code,
+                         TSC_STATUS_cm_not_connected);
   }
   // Prepare the message
   message<msg_payloads::UpdateAuthSessionWithSteamGuardCodeRequest> msg;
@@ -832,7 +831,7 @@ tek_sc_cm_auth_submit_code(tek_sc_cm_client *client,
     break;
   }
   // Send the message
-  return conn.send_message<TEK_SC_ERRC_cm_submit_code>(std::move(msg));
+  return conn.send_message<TSC_STATUS_cm_submit_code>(std::move(msg));
 }
 
 void tek_sc_cm_auth_renew_token(tek_sc_cm_client *client, const char *token,
@@ -840,25 +839,25 @@ void tek_sc_cm_auth_renew_token(tek_sc_cm_client *client, const char *token,
   auto &conn{client->conn};
   // Ensure that the client is connected
   if (conn.state.load(std::memory_order::relaxed) < conn_state::connected) {
-    auto data{renew_data_errc(TEK_SC_ERRC_cm_not_connected)};
+    auto data{renew_data_errc(TSC_STATUS_cm_not_connected)};
     cb(&conn, &data, conn.user_data);
     return;
   }
   // Check if the token is valid
   const auto token_info{tek_sc_cm_parse_auth_token(token)};
   if (!token_info.steam_id) {
-    auto data{renew_data_errc(TEK_SC_ERRC_cm_token_invalid)};
+    auto data{renew_data_errc(TSC_STATUS_cm_token_invalid)};
     cb(&conn, &data, conn.user_data);
     return;
   }
   if (token_info.expires <
       std::chrono::system_clock::to_time_t(std::chrono::system_clock::now())) {
-    auto data{renew_data_errc(TEK_SC_ERRC_cm_token_expired)};
+    auto data{renew_data_errc(TSC_STATUS_cm_token_expired)};
     cb(&conn, &data, conn.user_data);
     return;
   }
   if (!token_info.renewable) {
-    auto data{renew_data_errc(TEK_SC_ERRC_cm_token_not_renewable)};
+    auto data{renew_data_errc(TSC_STATUS_cm_token_not_renewable)};
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -874,9 +873,9 @@ void tek_sc_cm_auth_renew_token(tek_sc_cm_client *client, const char *token,
       msg_payloads::TokenRenewalType::TOKEN_RENEWAL_TYPE_ALLOW);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_gatfa, cb, timeout_renew)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_token_renew>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_token_renew>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -895,8 +894,8 @@ void tek_sc_cm_get_enc_app_ticket(tek_sc_cm_client *client,
   auto &conn{client->conn};
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
-    data->result = tsc_err_sub(TEK_SC_ERRC_cm_enc_app_ticket,
-                               TEK_SC_ERRC_cm_not_signed_in);
+    data->result = tsc_mkres_sub(TSC_STATUS_cm_enc_app_ticket,
+                                 TSC_STATUS_cm_not_signed_in);
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -911,9 +910,9 @@ void tek_sc_cm_get_enc_app_ticket(tek_sc_cm_client *client,
   }
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_reat, cb, timeout_eat, data)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_enc_app_ticket>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_enc_app_ticket>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};

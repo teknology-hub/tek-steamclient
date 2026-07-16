@@ -1,6 +1,6 @@
 //===-- content.h - Steam content structures interface --------------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -42,8 +42,8 @@
 #pragma once
 
 #include "base.h"
-#include "error.h"
 #include "os.h"
+#include "res.h" // IWYU pragma: keep
 
 #include <stdatomic.h>
 #include <stdint.h>
@@ -124,12 +124,12 @@ typedef enum tek_sc_dm_file_flag tek_sc_dm_file_flag;
 /// @copydoc tek_sc_dm_file
 struct tek_sc_dm_file {
   /// Null-terminated name of the file.
-  const tek_sc_os_char *_Nonnull name;
+  const tsc_os_char *_Nonnull name;
   /// Pointer to the parent directory entry.
   const tek_sc_dm_dir *_Nonnull parent;
   /// If @ref flags includes @ref TEK_SC_DM_FILE_FLAG_symlink, null-terminated
   ///    path to the symbolic link target.
-  const tek_sc_os_char *_Nullable target_path;
+  const tsc_os_char *_Nullable target_path;
   /// Size of the file on disk, in bytes.
   int64_t size;
   /// Pointer to the file's chunk entry array.
@@ -144,7 +144,7 @@ struct tek_sc_dm_file {
 struct tek_sc_dm_dir {
   /// Null-terminated name of the directory, or `nullptr` for the root
   ///    directory.
-  const tek_sc_os_char *_Nullable name;
+  const tsc_os_char *_Nullable name;
   /// Pointer to the parent entry.
   const tek_sc_dm_dir *_Nullable parent;
   /// Pointer to the directory's file entry array.
@@ -292,7 +292,7 @@ struct tek_sc_vc_file {
   /// Status of the file determined by verification.
   tek_sc_vc_file_status file_status;
   /// Handle for the opened local file.
-  tek_sc_os_handle handle;
+  tsc_os_handle handle;
 };
 
 /// Verification cache directory entry.
@@ -330,7 +330,7 @@ struct tek_sc_vc_dir {
   ///    zero.
   atomic_int ref_count;
   /// Handle for the opened local directory.
-  tek_sc_os_handle handle;
+  tsc_os_handle handle;
 };
 
 /// Structure for tracking item verification progress and storing its results.
@@ -528,7 +528,7 @@ struct tek_sc_dd_file {
     atomic_int num_rem_children_a;
   };
   /// Handle for the opened file.
-  tek_sc_os_handle handle;
+  tsc_os_handle handle;
 };
 
 /// Flags describing types of operations to be performed for particular
@@ -593,10 +593,10 @@ struct tek_sc_dd_dir {
   ///    closed when it reaches zero.
   atomic_int ref_count;
   /// Handle for the opened directory.
-  tek_sc_os_handle handle;
+  tsc_os_handle handle;
   /// Handle for the opened instance of the directory in the job cache. Used
   ///    only during installation stage.
-  tek_sc_os_handle cache_handle;
+  tsc_os_handle cache_handle;
 };
 
 /// Delta job stages.
@@ -720,12 +720,12 @@ extern "C" {
 ///    Pointer to the AES-256 depot decryption key.
 /// @param [out] manifest
 ///    Address of variable that receives parsed manifest structure.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 3, 4), gnu::access(read_only, 1, 2),
   gnu::access(read_only, 3), gnu::access(write_only, 4)]]
-tek_sc_err tek_sc_dm_parse(const void *_Nonnull data, int data_size,
-                           const tsc_aes256_key *_Nonnull depot_key,
-                           tek_sc_depot_manifest *_Nonnull manifest);
+tsc_res tek_sc_dm_parse(const void *_Nonnull data, int data_size,
+                        const tsc_aes256_key *_Nonnull depot_key,
+                        tek_sc_depot_manifest *_Nonnull manifest);
 
 /// Serialize manifest data into persistent format that is safe to be written
 ///    to a file.
@@ -752,11 +752,11 @@ int tek_sc_dm_serialize(const tek_sc_depot_manifest *_Nonnull manifest,
 ///    Number of bytes to read from @p buf.
 /// @param [out] manifest
 ///    Address of variable that receives deserialized manifest structure.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_only, 1, 2),
   gnu::access(read_write, 3)]]
-tek_sc_err tek_sc_dm_deserialize(const void *_Nonnull buf, int buf_size,
-                                 tek_sc_depot_manifest *_Nonnull manifest);
+tsc_res tek_sc_dm_deserialize(const void *_Nonnull buf, int buf_size,
+                              tek_sc_depot_manifest *_Nonnull manifest);
 
 /// Free all memory allocated for the manifest.
 ///
@@ -782,16 +782,15 @@ void tek_sc_dm_free(tek_sc_depot_manifest *_Nonnull manifest);
 ///    Pointer to the manifest providing target chunks.
 /// @param [out] patch
 ///    Address of variable that receives parsed patch structure.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 3, 4, 5, 6), gnu::access(read_only, 1, 2),
   gnu::access(read_only, 3), gnu::access(read_only, 4),
   gnu::access(read_only, 5), gnu::access(write_only, 6)]]
-tek_sc_err
-tek_sc_dp_parse(const void *_Nonnull data, int data_size,
-                const tsc_aes256_key *_Nonnull depot_key,
-                const tek_sc_depot_manifest *_Nonnull source_manifest,
-                const tek_sc_depot_manifest *_Nonnull target_manifest,
-                tek_sc_depot_patch *_Nonnull patch);
+tsc_res tek_sc_dp_parse(const void *_Nonnull data, int data_size,
+                        const tsc_aes256_key *_Nonnull depot_key,
+                        const tek_sc_depot_manifest *_Nonnull source_manifest,
+                        const tek_sc_depot_manifest *_Nonnull target_manifest,
+                        tek_sc_depot_patch *_Nonnull patch);
 
 /// Serialize patch data into persistent format that is safe to be written to a
 ///    file.
@@ -822,11 +821,11 @@ int tek_sc_dp_serialize(const tek_sc_depot_patch *_Nonnull patch,
 ///    Pointer to the manifest providing target chunks.
 /// @param [out] patch
 ///    Address of variable that receives deserialized patch structure.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 3, 4, 5), gnu::access(read_only, 1, 2),
   gnu::access(read_only, 3), gnu::access(read_only, 4),
   gnu::access(write_only, 5)]]
-tek_sc_err
+tsc_res
 tek_sc_dp_deserialize(const void *_Nonnull buf, int buf_size,
                       const tek_sc_depot_manifest *_Nonnull source_manifest,
                       const tek_sc_depot_manifest *_Nonnull target_manifest,
@@ -878,12 +877,12 @@ int tek_sc_vc_serialize(const tek_sc_verification_cache *_Nonnull vcache,
 /// @param [out] vcache
 ///    Address of variable that receives deserialized verification cache
 ///    structure.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 3, 4), gnu::access(read_only, 1, 2),
   gnu::access(read_only, 3), gnu::access(write_only, 4)]]
-tek_sc_err tek_sc_vc_deserialize(const void *_Nonnull buf, int buf_size,
-                                 const tek_sc_depot_manifest *_Nonnull manifest,
-                                 tek_sc_verification_cache *_Nonnull vcache);
+tsc_res tek_sc_vc_deserialize(const void *_Nonnull buf, int buf_size,
+                              const tek_sc_depot_manifest *_Nonnull manifest,
+                              tek_sc_verification_cache *_Nonnull vcache);
 
 /// Free all memory allocated for the verification cache.
 ///
@@ -950,11 +949,11 @@ int tek_sc_dd_serialize(const tek_sc_depot_delta *_Nonnull delta,
 ///    Pointer to the patch for delta, if delta was computed with it.
 /// @param [out] delta
 ///    Address of variable that receives deserialized delta structure.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 4, 6), gnu::access(read_only, 1, 2),
   gnu::access(read_only, 3), gnu::access(read_only, 4),
   gnu::access(read_only, 5), gnu::access(read_write, 6)]]
-tek_sc_err
+tsc_res
 tek_sc_dd_deserialize(const void *_Nonnull buf, int buf_size,
                       const tek_sc_depot_manifest *_Nullable source_manifest,
                       const tek_sc_depot_manifest *_Nonnull target_manifest,

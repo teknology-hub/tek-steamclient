@@ -9,57 +9,55 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// Helper functions for creating @ref tek_sc_err objects.
+/// Helper functions for creating @ref tsc_res objects.
 ///
 //===----------------------------------------------------------------------===//
 #pragma once
 
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 
-/// Create a basic @ref tek_sc_err for specified error code.
+#include <stdlib.h>
+
+/// Create a basic @ref tsc_res for specified error code.
 ///
 /// @param errc
 ///    Error code to create error object for.
-/// @return A @ref tek_sc_err for specified error code.
+/// @return A @ref tsc_res for specified error code.
 [[gnu::nothrow, gnu::const]]
-static inline tek_sc_err tsc_err_basic(tek_sc_errc errc) {
+static inline tsc_res tsc_mkres_basic(tsc_status errc) {
   return
 #ifdef __cplusplus
-      {.type = TEK_SC_ERR_TYPE_basic,
-       .primary = errc,
-       .auxiliary{},
-       .extra{},
-       .uri{}};
+      {.status{.type = TSC_RES_TYPE_status, .status = errc}, .inner{}};
 #else  // def __cplusplus
-      (tek_sc_err){.type = TEK_SC_ERR_TYPE_basic, .primary = errc};
+      (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = errc}};
 #endif // def __cplusplus else
 }
 
-/// Create a @ref tek_sc_err object indicating success.
-/// @return A @ref tek_sc_err indicating success.
+/// Create a @ref tsc_res object indicating success.
+/// @return A @ref tsc_res indicating success.
 [[gnu::nothrow, gnu::const]]
-static inline tek_sc_err tsc_err_ok(void) {
-  return tsc_err_basic(TEK_SC_ERRC_ok);
+static inline tsc_res tsc_mkres_ok(void) {
+  return tsc_mkres_basic(TSC_STATUS_ok);
 }
 
-/// Create a compound @ref tek_sc_err.
+/// Create a compound @ref tsc_res.
 ///
 /// @param prim
 ///    Primary error code.
 /// @param aux
 ///    Auxiliary error code.
-/// @return A @ref tek_sc_err for specified error codes.
-[[gnu::nothrow, gnu::const]]
-static inline tek_sc_err tsc_err_sub(tek_sc_errc prim, tek_sc_errc aux) {
+/// @return A @ref tsc_res for specified error codes.
+[[gnu::nothrow]]
+static inline tsc_res tsc_mkres_sub(tsc_status prim, tsc_status aux) {
+  tsc_res *inner = (tsc_res *)malloc(sizeof *inner);
+  if (inner) {
+    *inner = tsc_mkres_basic(aux);
+  }
   return
 #ifdef __cplusplus
-      {.type = TEK_SC_ERR_TYPE_sub,
-       .primary = prim,
-       .auxiliary = aux,
-       .extra{},
-       .uri{}};
+      {.status{.type = TSC_RES_TYPE_status, .status = prim}, .inner = inner};
 #else  // def __cplusplus
-      (tek_sc_err){
-          .type = TEK_SC_ERR_TYPE_sub, .primary = prim, .auxiliary = aux};
+      (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                .inner = inner};
 #endif // def __cplusplus else
 }

@@ -19,8 +19,8 @@
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cm.h"
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h" // IWYU pragma: keep
 #include "tek-steamclient/sp.h"
 
 #include <pthread.h>
@@ -110,7 +110,7 @@ struct tsci_am_cm_ctx {
   /// ID of the target manifest for patching.
   uint64_t target_manifest_id;
   /// Result of the last CM request.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// @copydoc tek_sc_am_job_ctx
@@ -123,9 +123,9 @@ struct tsci_am_job_ctx {
   ///    threads created on paralleled job stages.
   int nproc;
   /// Handle for the job directory.
-  tek_sc_os_handle dir_handle;
+  tsc_os_handle dir_handle;
   /// Handle for the download cache image directory.
-  tek_sc_os_handle img_dir_handle;
+  tsc_os_handle img_dir_handle;
   /// Source depot manifest instance.
   tek_sc_depot_manifest source_manifest;
   /// Target depot manifest instance.
@@ -146,11 +146,11 @@ struct tek_sc_am {
   ///    @ref item_descs.
   pthread_mutex_t item_descs_mtx;
   /// Handle for the root installation directory.
-  tek_sc_os_handle inst_dir_handle;
+  tsc_os_handle inst_dir_handle;
   /// Handle for the `tek-sc-data` subdirectory.
-  tek_sc_os_handle data_dir_handle;
+  tsc_os_handle data_dir_handle;
   /// Handle for the base directory for Steam Workshop items.
-  tek_sc_os_handle ws_dir_handle;
+  tsc_os_handle ws_dir_handle;
   /// Last recorded Steam changenumber. Used for update checks.
   uint32_t changenum;
   /// Pointer to the Steam CM client instance for fetching data.
@@ -207,10 +207,10 @@ void tsci_am_job_finish_dir(tek_sc_dd_dir *_Nonnull dir);
 ///    Handle for the `tek-sc-data` directory.
 /// @param [in] item_id
 ///    Pointer to the ID of the item to delete job directory for.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::nonnull(2), gnu::access(read_only, 2)]]
-tek_sc_err tsci_am_clean_job_dir(tek_sc_os_handle data_dir_handle,
-                                 const tsc_item_id *_Nonnull item_id);
+tsc_res tsci_am_clean_job_dir(tsc_os_handle data_dir_handle,
+                              const tsc_item_id *_Nonnull item_id);
 
 /// Parse a Steam application's info VDF and extract latest manifest IDs from
 ///    it.
@@ -237,11 +237,11 @@ bool tsci_am_parse_app_info(tek_sc_am *_Nonnull am, const char *_Nonnull buf,
 ///    request.
 /// @param [in] item_id
 ///    Pointer to the ID of the item to get latest manifest ID for.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2)]]
-tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *_Nonnull am,
-                                     const tsc_item_id *_Nonnull item_id);
+tsc_res tsci_am_get_latest_man_id(tek_sc_am *_Nonnull am,
+                                  const tsc_item_id *_Nonnull item_id);
 
 /// Get SteamPipe server list from Steam CM.
 ///
@@ -250,11 +250,11 @@ tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *_Nonnull am,
 ///    request.
 /// @param [out] ctx
 ///    Pointer to the job context that receives the server list on success.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(write_only, 2)]]
-tek_sc_err tsci_am_get_sp_servers(tek_sc_am *_Nonnull am,
-                                  tsci_am_job_ctx *_Nonnull ctx);
+tsc_res tsci_am_get_sp_servers(tek_sc_am *_Nonnull am,
+                               tsci_am_job_ctx *_Nonnull ctx);
 
 /// Get decryption key for specified depot from Steam CM.
 ///
@@ -263,11 +263,11 @@ tek_sc_err tsci_am_get_sp_servers(tek_sc_am *_Nonnull am,
 ///    request.
 /// @param [in] item_id
 ///    Pointer to the ID of the item to get depot decryption key for.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2)]]
-tek_sc_err tsci_am_get_depot_key(tek_sc_am *_Nonnull am,
-                                 const tsc_item_id *_Nonnull item_id);
+tsc_res tsci_am_get_depot_key(tek_sc_am *_Nonnull am,
+                              const tsc_item_id *_Nonnull item_id);
 
 /// Get a manifest request code from Steam CM.
 ///
@@ -280,13 +280,13 @@ tek_sc_err tsci_am_get_depot_key(tek_sc_am *_Nonnull am,
 ///    ID of the manifest to get request code for.
 /// @param [out] mrc
 ///    Address of variable that receives the manifest request code on success.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 4),
   gnu::access(read_write, 1), gnu::access(read_only, 2),
   gnu::access(write_only, 4)]]
-tek_sc_err tsci_am_get_mrc(tek_sc_am *_Nonnull am,
-                           const tsc_item_id *_Nonnull item_id,
-                           uint64_t manifest_id, uint64_t *_Nonnull mrc);
+tsc_res tsci_am_get_mrc(tek_sc_am *_Nonnull am,
+                        const tsc_item_id *_Nonnull item_id,
+                        uint64_t manifest_id, uint64_t *_Nonnull mrc);
 
 /// Get patch availability information from Steam CM.
 ///
@@ -302,15 +302,15 @@ tek_sc_err tsci_am_get_mrc(tek_sc_am *_Nonnull am,
 /// @param [out] available
 ///    Address of variable that receives the value indicating if the patch is
 ///    available for specified manifests.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 5),
   gnu::access(read_write, 1), gnu::access(read_only, 2),
   gnu::access(write_only, 5)]]
-tek_sc_err tsci_am_get_patch_info(tek_sc_am *_Nonnull am,
-                                  const tsc_item_id *_Nonnull item_id,
-                                  uint64_t source_manifest_id,
-                                  uint64_t target_manifest_id,
-                                  bool *_Nonnull available);
+tsc_res tsci_am_get_patch_info(tek_sc_am *_Nonnull am,
+                               const tsc_item_id *_Nonnull item_id,
+                               uint64_t source_manifest_id,
+                               uint64_t target_manifest_id,
+                               bool *_Nonnull available);
 
 //===-- Job stage runners -------------------------------------------------===//
 
@@ -323,13 +323,13 @@ tek_sc_err tsci_am_get_patch_info(tek_sc_am *_Nonnull am,
 ///    Pointer to the state descriptor of the item that the job is operating on.
 /// @param [in, out] ctx
 ///    Pointer to the job context.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 3),
   gnu::access(read_write, 1), gnu::access(read_write, 2),
   gnu::access(read_write, 3)]]
-tek_sc_err tsci_am_job_verify(tek_sc_am *_Nonnull am,
-                              tsci_am_item_desc *_Nonnull desc,
-                              tsci_am_job_ctx *_Nonnull ctx);
+tsc_res tsci_am_job_verify(tek_sc_am *_Nonnull am,
+                           tsci_am_item_desc *_Nonnull desc,
+                           tsci_am_job_ctx *_Nonnull ctx);
 
 /// Download new chunks from SteamPipe.
 ///
@@ -339,13 +339,13 @@ tek_sc_err tsci_am_job_verify(tek_sc_am *_Nonnull am,
 ///    Pointer to the state descriptor of the item that the job is operating on.
 /// @param [in, out] ctx
 ///    Pointer to the job context.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 3),
   gnu::access(read_write, 1), gnu::access(read_write, 2),
   gnu::access(read_write, 3)]]
-tek_sc_err tsci_am_job_download(tek_sc_am *_Nonnull am,
-                                tsci_am_item_desc *_Nonnull desc,
-                                tsci_am_job_ctx *_Nonnull ctx);
+tsc_res tsci_am_job_download(tek_sc_am *_Nonnull am,
+                             tsci_am_item_desc *_Nonnull desc,
+                             tsci_am_job_ctx *_Nonnull ctx);
 
 /// Move/copy downloaded data to the installation and create new files and
 ///    directories if needed.
@@ -356,13 +356,13 @@ tek_sc_err tsci_am_job_download(tek_sc_am *_Nonnull am,
 ///    Pointer to the state descriptor of the item that the job is operating on.
 /// @param [in, out] ctx
 ///    Pointer to the job context.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 3),
   gnu::access(read_write, 1), gnu::access(read_write, 2),
   gnu::access(read_write, 3)]]
-tek_sc_err tsci_am_job_install(tek_sc_am *_Nonnull am,
-                               tsci_am_item_desc *_Nonnull desc,
-                               tsci_am_job_ctx *_Nonnull ctx);
+tsc_res tsci_am_job_install(tek_sc_am *_Nonnull am,
+                            tsci_am_item_desc *_Nonnull desc,
+                            tsci_am_job_ctx *_Nonnull ctx);
 
 /// Perform transfer operations and file truncations.
 ///
@@ -372,13 +372,13 @@ tek_sc_err tsci_am_job_install(tek_sc_am *_Nonnull am,
 ///    Pointer to the state descriptor of the item that the job is operating on.
 /// @param [in, out] ctx
 ///    Pointer to the job context.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 3),
   gnu::access(read_write, 1), gnu::access(read_write, 2),
   gnu::access(read_write, 3)]]
-tek_sc_err tsci_am_job_patch(tek_sc_am *_Nonnull am,
-                             tsci_am_item_desc *_Nonnull desc,
-                             tsci_am_job_ctx *_Nonnull ctx);
+tsc_res tsci_am_job_patch(tek_sc_am *_Nonnull am,
+                          tsci_am_item_desc *_Nonnull desc,
+                          tsci_am_job_ctx *_Nonnull ctx);
 
 /// Delete delisted files and directories.
 ///
@@ -388,13 +388,13 @@ tek_sc_err tsci_am_job_patch(tek_sc_am *_Nonnull am,
 ///    Pointer to the state descriptor of the item that the job is operating on.
 /// @param [in, out] ctx
 ///    Pointer to the job context.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 3),
   gnu::access(read_write, 1), gnu::access(read_write, 2),
   gnu::access(read_write, 3)]]
-tek_sc_err tsci_am_job_delete(tek_sc_am *_Nonnull am,
-                              tsci_am_item_desc *_Nonnull desc,
-                              tsci_am_job_ctx *_Nonnull ctx);
+tsc_res tsci_am_job_delete(tek_sc_am *_Nonnull am,
+                           tsci_am_item_desc *_Nonnull desc,
+                           tsci_am_job_ctx *_Nonnull ctx);
 
 #ifdef __cplusplus
 } // extern "C"

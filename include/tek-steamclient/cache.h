@@ -1,6 +1,6 @@
 //===-- cache.h - TEK Steam Client cache API ------------------------------===//
 //
-// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.

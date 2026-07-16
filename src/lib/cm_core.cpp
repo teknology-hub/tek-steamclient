@@ -21,7 +21,7 @@
 #include "os.h"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "tek/steamclient/cm/emsg.pb.h"
 #include "tek/steamclient/cm/message_header.pb.h"
 #include "tek/steamclient/cm/msg_payloads/hello.pb.h"
@@ -113,13 +113,13 @@ static std::size_t tsc_curl_write(const char *_Nonnull buf, std::size_t,
 ///    Reference to the library context's CM server list to populate.
 /// @param timeout_ms
 ///    Timeout for the download, in milliseconds.
-/// @return A @ref tek_sc_err indicating the result of operation.
-static tek_sc_err fetch_server_list(std::vector<cm_server> &cm_servers,
-                                    long timeout_ms) {
+/// @return A @ref tsc_res indicating the result of operation.
+static tsc_res fetch_server_list(std::vector<cm_server> &cm_servers,
+                                 long timeout_ms) {
   // Download the list from the Steam Web API
   tsc_curl_ctx curl_ctx;
   if (!curl_ctx.curl) {
-    return tsc_err_sub(TEK_SC_ERRC_cm_server_list, TEK_SC_ERRC_curle_init);
+    return tsc_mkres_sub(TSC_STATUS_cm_server_list, TSC_STATUS_curle_init);
   }
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_FAILONERROR, 1L);
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_NOSIGNAL, 1L);
@@ -135,35 +135,40 @@ static tek_sc_err fetch_server_list(std::vector<cm_server> &cm_servers,
   curl_easy_setopt(curl_ctx.curl.get(), CURLOPT_WRITEFUNCTION, tsc_curl_write);
   if (const auto curl_res{curl_easy_perform(curl_ctx.curl.get())};
       curl_res != CURLE_OK) {
-    const auto url_buf{reinterpret_cast<char *>(std::malloc(sizeof url))};
-    if (url_buf) {
-      std::ranges::copy(url, url_buf);
-    }
     long status{};
     if (curl_res == CURLE_HTTP_RETURNED_ERROR) {
       curl_easy_getinfo(curl_ctx.curl.get(), CURLINFO_RESPONSE_CODE, &status);
     }
-    return {.type = TEK_SC_ERR_TYPE_curle,
-            .primary = TEK_SC_ERRC_cm_server_list,
-            .auxiliary = curl_res,
-            .extra = static_cast<int>(status),
-            .uri = url_buf};
+    const auto inner{reinterpret_cast<tsc_res *>(
+        std::malloc(sizeof(tsc_res) + url.length() + 1))};
+    if (inner) {
+      const auto url_buf{reinterpret_cast<char *>(&inner[1])};
+      std::ranges::copy(url.cbegin(), url.cend() + 1, url_buf);
+      *inner = {.curle = {.type = TSC_RES_TYPE_curle,
+                          .errc = curl_res,
+                          .http_status = static_cast<int>(status),
+                          .url = url_buf},
+                .inner{}};
+    }
+    return {.status = {.type = TSC_RES_TYPE_status,
+                       .status = TSC_STATUS_cm_server_list},
+            .inner = inner};
   }
   curl_ctx.curl.reset();
   // Parse downloaded data
   rapidjson::Document doc;
   doc.ParseInsitu<rapidjson::kParseStopWhenDoneFlag>(curl_ctx.buf.data());
   if (doc.HasParseError() || !doc.IsObject()) {
-    return tsc_err_sub(TEK_SC_ERRC_cm_server_list, TEK_SC_ERRC_json_parse);
+    return tsc_mkres_sub(TSC_STATUS_cm_server_list, TSC_STATUS_json_parse);
   }
   const auto response{doc.FindMember("response")};
   if (response == doc.MemberEnd() || !response->value.IsObject()) {
-    return tsc_err_sub(TEK_SC_ERRC_cm_server_list, TEK_SC_ERRC_json_parse);
+    return tsc_mkres_sub(TSC_STATUS_cm_server_list, TSC_STATUS_json_parse);
   }
   const auto serverlist{response->value.FindMember("serverlist")};
   if (serverlist == response->value.MemberEnd() ||
       !serverlist->value.IsArray()) {
-    return tsc_err_sub(TEK_SC_ERRC_cm_server_list, TEK_SC_ERRC_json_parse);
+    return tsc_mkres_sub(TSC_STATUS_cm_server_list, TSC_STATUS_json_parse);
   }
   const auto serverlist_arr{serverlist->value.GetArray()};
   cm_servers.reserve(serverlist_arr.Size());
@@ -186,8 +191,8 @@ static tek_sc_err fetch_server_list(std::vector<cm_server> &cm_servers,
     cm_servers.emplace_back(std::string{view.data(), colon_pos}, port);
   }
   if (cm_servers.empty()) {
-    return tsc_err_sub(TEK_SC_ERRC_cm_server_list,
-                       TEK_SC_ERRC_cm_server_list_empty);
+    return tsc_mkres_sub(TSC_STATUS_cm_server_list,
+                         TSC_STATUS_cm_server_list_empty);
   }
   // Some firewalls block TCP/TLS traffic to non-standard ports, so prefer
   //    endpoints with port 443 by putting them first in the list
@@ -195,7 +200,7 @@ static tek_sc_err fetch_server_list(std::vector<cm_server> &cm_servers,
       cm_servers,
       [](int left, int right) { return left == 443 && right != 443; },
       &cm_server::port);
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 } // namespace
@@ -214,18 +219,18 @@ void cm_conn::handle_connection(CURLcode code) {
     auto &hdr{*reinterpret_cast<serialized_msg_hdr *>(msg_buf.get())};
     hdr.set_emsg(EMsg::EMSG_CLIENT_HELLO);
     hdr.header_size = 0;
-    auto res{tsc_err_ok()};
+    auto res{tsc_mkres_ok()};
     connection_cb(&*this, &res, user_data);
     if (tsci_z_inflateInit2(&zstream, 16) != Z_OK) {
       zstream = {};
-      disconnection_reason = TEK_SC_ERRC_gzip;
+      disconnection_reason = TSC_STATUS_gzip;
       ws_conn::disconnect(TSCI_WS_CLOSE_CODE_NORMAL);
     } else if (!payload.SerializeToArray(&msg_buf[sizeof hdr], payload_size)) {
       zstream = {};
-      disconnection_reason = TEK_SC_ERRC_protobuf_serialize;
+      disconnection_reason = TSC_STATUS_protobuf_serialize;
       ws_conn::disconnect(TSCI_WS_CLOSE_CODE_NORMAL);
     } else {
-      disconnection_reason = TEK_SC_ERRC_ok;
+      disconnection_reason = TSC_STATUS_ok;
       send_msg({.buf{std::move(msg_buf)},
                 .size = static_cast<int>(msg_size),
                 .frame_type = CURLWS_BINARY,
@@ -243,7 +248,7 @@ void cm_conn::handle_connection(CURLcode code) {
         std::unique_lock lock{ctx.cm_servers_mtx};
         ctx.cm_servers.clear();
         auto res{fetch_server_list(ctx.cm_servers, 5000)};
-        if (!tek_sc_err_success(&res)) {
+        if (!tsc_res_ok(&res)) {
           lock.unlock();
           connection_cb(&*this, &res, user_data);
           if (delete_pending.load(std::memory_order::relaxed)) {
@@ -291,15 +296,20 @@ void cm_conn::handle_connection(CURLcode code) {
     if (code == CURLE_HTTP_RETURNED_ERROR) {
       curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status);
     }
-    const auto url_buf{reinterpret_cast<char *>(std::malloc(url.length() + 1))};
-    if (url_buf) {
-      std::ranges::copy(url.begin(), url.end() + 1, url_buf);
+    const auto inner{reinterpret_cast<tsc_res *>(
+        std::malloc(sizeof(tsc_res) + url.length() + 1))};
+    if (inner) {
+      const auto url_buf{reinterpret_cast<char *>(&inner[1])};
+      std::ranges::copy(url.cbegin(), url.cend() + 1, url_buf);
+      *inner = {.curle = {.type = TSC_RES_TYPE_curle,
+                          .errc = code,
+                          .http_status = static_cast<int>(status),
+                          .url = url_buf},
+                .inner{}};
     }
-    tek_sc_err res{.type = TEK_SC_ERR_TYPE_curle,
-                   .primary = TEK_SC_ERRC_cm_connect,
-                   .auxiliary = code,
-                   .extra = static_cast<int>(status),
-                   .uri = url_buf};
+    tsc_res res{.status = {.type = TSC_RES_TYPE_status,
+                           .status = TSC_STATUS_cm_connect},
+                .inner = inner};
     connection_cb(&*this, &res, user_data);
     if (delete_pending.load(std::memory_order::relaxed)) {
       delete this;
@@ -379,7 +389,7 @@ void cm_conn::handle_disconnection(tsci_ws_close_code code) {
         .confirmation_types{},
         .url{},
         .token{},
-        .result{tsc_err_sub(TEK_SC_ERRC_cm_auth, TEK_SC_ERRC_cm_timeout)}};
+        .result{tsc_mkres_sub(TSC_STATUS_cm_auth, TSC_STATUS_cm_timeout)}};
     actx->status_timer.cb(&*this, &data, user_data);
     switch (actx->status_timer.state) {
     case timer_state::inactive:
@@ -409,7 +419,7 @@ void cm_conn::handle_disconnection(tsci_ws_close_code code) {
   }
   const auto entry{sign_in_entry.exchange(nullptr, std::memory_order::relaxed)};
   if (entry) {
-    auto res{tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_cm_timeout)};
+    auto res{tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_cm_timeout)};
     entry->cb(&*this, &res, user_data);
     switch (entry->state) {
     case timer_state::inactive:
@@ -444,8 +454,8 @@ void cm_conn::handle_disconnection(tsci_ws_close_code code) {
       }
       tek_sc_cm_data_lics data{.entries{},
                                .num_entries{},
-                               .result = tsc_err_sub(TEK_SC_ERRC_cm_licenses,
-                                                     TEK_SC_ERRC_cm_timeout)};
+                               .result = tsc_mkres_sub(TSC_STATUS_cm_licenses,
+                                                       TSC_STATUS_cm_timeout)};
       it->cb(&*this, &data, user_data);
       switch (it->state) {
       case timer_state::inactive:
@@ -487,23 +497,35 @@ void cm_conn::handle_disconnection(tsci_ws_close_code code) {
       }
     } // for (auto it{lics_a_entries.before_begin()};;)
   } // license timeout processing scope
-  tek_sc_err res;
+  tsc_res res;
   if ((code == TSCI_WS_CLOSE_CODE_NORMAL ||
        code == TSCI_WS_CLOSE_CODE_STEAM_NORMAL) &&
-      disconnection_reason == TEK_SC_ERRC_ok) {
-    res = tsc_err_ok();
+      disconnection_reason == TSC_STATUS_ok) {
+    res = tsc_mkres_ok();
   } else {
-    const auto url_buf{reinterpret_cast<char *>(std::malloc(url.length() + 1))};
-    if (url_buf) {
-      std::ranges::copy(url.begin(), url.end() + 1, url_buf);
+    tsc_res *inner;
+    if (disconnection_reason == TSC_STATUS_ok) {
+      inner = reinterpret_cast<tsc_res *>(
+          std::malloc(sizeof(tsc_res) + url.length() + 1));
+      if (inner) {
+        const auto url_buf{reinterpret_cast<char *>(&inner[1])};
+        *inner = {.ws = {.type = TSC_RES_TYPE_ws,
+                         .close_code = code,
+                         .srv_url = url_buf},
+                  .inner{}};
+        std::ranges::copy(url.cbegin(), url.cend() + 1, url_buf);
+      }
+    } else {
+      inner = reinterpret_cast<tsc_res *>(std::malloc(sizeof(tsc_res)));
+      if (inner) {
+        *inner = {.status = {.type = TSC_RES_TYPE_status,
+                             .status = disconnection_reason},
+                  .inner{}};
+      }
     }
-    res = {.type = disconnection_reason == TEK_SC_ERRC_ok
-                       ? TEK_SC_ERR_TYPE_basic
-                       : TEK_SC_ERR_TYPE_sub,
-           .primary = TEK_SC_ERRC_cm_disconnect,
-           .auxiliary = static_cast<int>(disconnection_reason),
-           .extra = static_cast<int>(code),
-           .uri = url_buf};
+    res = {.status = {.type = TSC_RES_TYPE_status,
+                      .status = TSC_STATUS_cm_disconnect},
+           .inner = inner};
   }
   disconnection_cb(&*this, &res, user_data);
 }
@@ -595,7 +617,7 @@ void cm_conn::handle_msg(const std::span<const unsigned char> &&data,
     handle_license_list(data_ptr, payload_size);
     break;
   case EMsg::EMSG_CLIENT_SERVER_UNAVAILABLE:
-    disconnection_reason = TEK_SC_ERRC_cm_server_unavailable;
+    disconnection_reason = TSC_STATUS_cm_server_unavailable;
     disconnect();
     break;
   default: {
@@ -678,7 +700,7 @@ void cm_conn::connect(cb_func *connection_cb, long fetch_timeout_ms,
                       cb_func *disconnection_cb) {
   if (!ctx.wss_supported) {
     state.store(conn_state::disconnected, std::memory_order::relaxed);
-    auto res{tsc_err_sub(TEK_SC_ERRC_cm_connect, TEK_SC_ERRC_cm_wss_unsupp)};
+    auto res{tsc_mkres_sub(TSC_STATUS_cm_connect, TSC_STATUS_cm_wss_unsupp)};
     connection_cb(&*this, &res, user_data);
     return;
   }
@@ -691,7 +713,7 @@ void cm_conn::connect(cb_func *connection_cb, long fetch_timeout_ms,
   // Ensure that server list is not empty
   if (std::unique_lock lock{ctx.cm_servers_mtx}; ctx.cm_servers.empty()) {
     auto res{fetch_server_list(ctx.cm_servers, fetch_timeout_ms)};
-    if (!tek_sc_err_success(&res)) {
+    if (!tsc_res_ok(&res)) {
       lock.unlock();
       state.store(conn_state::disconnected, std::memory_order::relaxed);
       connection_cb(&*this, &res, user_data);
@@ -729,8 +751,8 @@ void cm_conn::disconnect() {
     /// Send logoff request
     message<msg_payloads::LogoffRequest> msg;
     msg.type = EMsg::EMSG_CLIENT_LOG_OFF;
-    if (const auto res{send_message<TEK_SC_ERRC_cm_disconnect>(std::move(msg))};
-        tek_sc_err_success(&res)) {
+    if (const auto res{send_message<TSC_STATUS_cm_disconnect>(std::move(msg))};
+        tsc_res_ok(&res)) {
       break;
     }
     // Fallback to closing the connection from client side

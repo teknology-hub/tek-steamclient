@@ -22,7 +22,7 @@
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cache.h"
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #ifdef TSCB_S3C
 #include "tek-steamclient/s3c.h"
 #endif // def TSCB_S3C
@@ -86,7 +86,7 @@ static inline const tek_sc_cm_pics_change_entry *_Nullable tscp_am_find_change(
 /// @param client
 ///    Pointer to the CM client instance that emitted the callback.
 /// @param [in] data
-///    Pointer to @ref tek_sc_err indicating the result of the sign-in attempt.
+///    Pointer to @ref tsc_res indicating the result of the sign-in attempt.
 /// @param [in, out] user_data
 ///    Pointer to the @ref tek_sc_am instance associated with @p client.
 [[gnu::nonnull(1, 2, 3), gnu::access(read_write, 1), gnu::access(read_only, 2),
@@ -99,7 +99,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *_Nonnull client,
 /// @param client
 ///    Pointer to the CM client instance that emitted the callback.
 /// @param [in] data
-///    Pointer to @ref tek_sc_err indicating the result of connection.
+///    Pointer to @ref tsc_res indicating the result of connection.
 /// @param [in, out] user_data
 ///    Pointer to the @ref tek_sc_am instance associated with @p client.
 [[gnu::nonnull(1, 2, 3), gnu::access(read_write, 1), gnu::access(read_only, 2),
@@ -107,9 +107,9 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *_Nonnull client,
 static void tscp_am_cb_connected(tek_sc_cm_client *_Nonnull client,
                                  void *_Nonnull data,
                                  void *_Nonnull user_data) {
-  const tek_sc_err *res = data;
+  const tsc_res *res = data;
   auto const ctx = &((tek_sc_am *)user_data)->cm_ctx;
-  if (tek_sc_err_success(res)) {
+  if (tsc_res_ok(res)) {
     tek_sc_cm_sign_in_anon(client, tscp_am_cb_signed_in, ctx->timeout);
   } else {
     ctx->result = *res;
@@ -121,13 +121,13 @@ static void tscp_am_cb_connected(tek_sc_cm_client *_Nonnull client,
 /// The callback for CM client disconnected event.
 ///
 /// @param [in] data
-///    Pointer to `tek_sc_err` indicating the disconnection reason.
+///    Pointer to `tsc_res` indicating the disconnection reason.
 [[gnu::nonnull(2), gnu::access(read_only, 2)]]
 static void tscp_am_cb_disconnected(tek_sc_cm_client *, void *_Nonnull data,
                                     void *) {
-  const tek_sc_err *res = data;
-  if (res->uri) {
-    free((void *)res->uri);
+  const tsc_res *res = data;
+  if (res->inner) {
+    free(res->inner);
   }
 }
 
@@ -157,9 +157,10 @@ static void tscp_am_cb_app_info(tek_sc_cm_client *_Nonnull client,
   tek_sc_cm_data_pics *const data_pics = data;
   tek_sc_am *const am = user_data;
   auto const ctx = &am->cm_ctx;
-  if (!tek_sc_err_success(&data_pics->result)) {
-    if (data_pics->result.type == TEK_SC_ERR_TYPE_sub &&
-        data_pics->result.auxiliary == TEK_SC_ERRC_cm_not_signed_in) {
+  if (!tsc_res_ok(&data_pics->result)) {
+    auto const inner = data_pics->result.inner;
+    if (inner && inner->type == TSC_RES_TYPE_status &&
+        inner->status.status == TSC_STATUS_cm_not_signed_in) {
       tek_sc_cm_sign_in_anon(client, tscp_am_cb_signed_in, ctx->timeout);
     } else if (ctx->num_rem_reqs >= 0) {
       ctx->num_rem_reqs = -1;
@@ -174,33 +175,38 @@ static void tscp_am_cb_app_info(tek_sc_cm_client *_Nonnull client,
   enum { TSCP_AT_OK, TSCP_AT_RETRY, TSCP_AT_REQUEST } res = TSCP_AT_OK;
   for (int i = 0; i < data_pics->num_app_entries; ++i) {
     auto const entry = &data_pics->app_entries[i];
-    tek_sc_err err;
-    if (!tek_sc_err_success(&entry->result)) {
-      if (entry->result.type == TEK_SC_ERR_TYPE_sub &&
-          (entry->result.auxiliary == TEK_SC_ERRC_cm_access_token_denied ||
-           entry->result.auxiliary == TEK_SC_ERRC_cm_missing_token) &&
+    tsc_res err;
+    if (!tsc_res_ok(&entry->result)) {
+      auto const inner = entry->result.inner;
+      if (inner && inner->type == TSC_RES_TYPE_status &&
+          (inner->status.status == TSC_STATUS_cm_access_token_denied ||
+           inner->status.status == TSC_STATUS_cm_missing_token) &&
           !ctx->requested_tokens) {
 #ifdef TSCB_S3C
         auto const req_res = tek_sc_s3c_ctx_get_pics_at(
             am->lib_ctx, ctx->timeout, entry->id, &entry->access_token);
-        if (tek_sc_err_success(&req_res)) {
+        if (tsc_res_ok(&req_res)) {
           res = TSCP_AT_RETRY;
           continue;
         }
         bool not_found;
-        switch (req_res.type) {
-        case TEK_SC_ERR_TYPE_sub:
-          not_found = req_res.auxiliary == TEK_SC_ERRC_s3c_no_srv;
-          break;
-        case TEK_SC_ERR_TYPE_curle:
-          if (req_res.extra == 404) {
-            free((void *)req_res.uri);
-            not_found = true;
-          } else {
+        if (req_res.inner) {
+          switch (req_res.type) {
+          case TSC_RES_TYPE_status:
+            not_found = req_res.inner->status.status == TSC_STATUS_s3c_no_srv;
+            break;
+          case TSC_RES_TYPE_curle:
+            if (req_res.inner->curle.http_status == 404) {
+              free(req_res.inner);
+              not_found = true;
+            } else {
+              not_found = false;
+            }
+            break;
+          default:
             not_found = false;
           }
-          break;
-        default:
+        } else {
           not_found = false;
         }
         if (!not_found) {
@@ -215,7 +221,7 @@ static void tscp_am_cb_app_info(tek_sc_cm_client *_Nonnull client,
       goto failure;
     }
     if (!tsci_am_parse_app_info(am, entry->data, entry->data_size)) {
-      err = tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_vdf_parse);
+      err = tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_vdf_parse);
       goto failure;
     }
     free(entry->data);
@@ -223,7 +229,7 @@ static void tscp_am_cb_app_info(tek_sc_cm_client *_Nonnull client,
   failure:
     for (int j = i; j < data_pics->num_app_entries; ++j) {
       auto const entry = &data_pics->app_entries[j];
-      if (tek_sc_err_success(&entry->result)) {
+      if (tsc_res_ok(&entry->result)) {
         free(entry->data);
       }
     }
@@ -253,7 +259,7 @@ static void tscp_am_cb_app_info(tek_sc_cm_client *_Nonnull client,
   free(data_pics);
   if (!--ctx->num_rem_reqs) {
     am->changenum = ctx->pending_changenum;
-    ctx->result = tsc_err_ok();
+    ctx->result = tsc_mkres_ok();
     atomic_store_explicit(&ctx->completed, 1, memory_order_release);
     tsci_os_futex_wake(&ctx->completed);
   }
@@ -263,7 +269,7 @@ static void tscp_am_cb_access_tokens(tek_sc_cm_client *client, void *data,
                                      void *user_data) {
   tek_sc_cm_data_pics *const data_pics = data;
   auto const ctx = &((tek_sc_am *)user_data)->cm_ctx;
-  if (!tek_sc_err_success(&data_pics->result)) {
+  if (!tsc_res_ok(&data_pics->result)) {
     if (ctx->num_rem_reqs >= 0) {
       ctx->num_rem_reqs = -1;
       ctx->result = data_pics->result;
@@ -295,9 +301,10 @@ static void tscp_am_cb_ws_details(tek_sc_cm_client *_Nonnull client,
   tek_sc_cm_data_ws *const data_ws = data;
   tek_sc_am *const am = user_data;
   auto const ctx = &am->cm_ctx;
-  if (!tek_sc_err_success(&data_ws->result)) {
-    if (data_ws->result.type == TEK_SC_ERR_TYPE_sub &&
-        data_ws->result.auxiliary == TEK_SC_ERRC_cm_not_signed_in) {
+  if (!tsc_res_ok(&data_ws->result)) {
+    auto const inner = data_ws->result.inner;
+    if (inner && inner->type == TSC_RES_TYPE_status &&
+        inner->status.status == TSC_STATUS_cm_not_signed_in) {
       tek_sc_cm_sign_in_anon(client, tscp_am_cb_signed_in, ctx->timeout);
     } else if (ctx->num_rem_reqs >= 0) {
       ctx->num_rem_reqs = -1;
@@ -351,7 +358,7 @@ static void tscp_am_cb_ws_details(tek_sc_cm_client *_Nonnull client,
   free(data_ws);
   if (!--ctx->num_rem_reqs) {
     am->changenum = ctx->pending_changenum;
-    ctx->result = tsc_err_ok();
+    ctx->result = tsc_mkres_ok();
     atomic_store_explicit(&ctx->completed, 1, memory_order_release);
     tsci_os_futex_wake(&ctx->completed);
   }
@@ -372,9 +379,10 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
   const tek_sc_cm_data_pics_changes *const data_picsc = data;
   tek_sc_am *const am = user_data;
   auto const ctx = &am->cm_ctx;
-  if (!tek_sc_err_success(&data_picsc->result)) {
-    if (data_picsc->result.type == TEK_SC_ERR_TYPE_sub &&
-        data_picsc->result.auxiliary == TEK_SC_ERRC_cm_not_signed_in) {
+  if (!tsc_res_ok(&data_picsc->result)) {
+    auto const inner = data_picsc->result.inner;
+    if (inner && inner->type == TSC_RES_TYPE_status &&
+        inner->status.status == TSC_STATUS_cm_not_signed_in) {
       tek_sc_cm_sign_in_anon(client, tscp_am_cb_signed_in, ctx->timeout);
     } else {
       ctx->result = data_picsc->result;
@@ -411,7 +419,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
     if (!data_pics) {
       pthread_mutex_unlock(&am->item_descs_mtx);
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       return;
@@ -421,7 +429,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
       free(data_pics);
       pthread_mutex_unlock(&am->item_descs_mtx);
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       return;
@@ -439,7 +447,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
       }
       if (data_picsc->num_entries < 0) {
         if (!tsc_cache_pat_get(am->lib_ctx, item_id->app_id,
-                                    &cur_ent->access_token)) {
+                               &cur_ent->access_token)) {
           cur_ent->access_token = 0;
         }
         cur_ent->id = item_id->app_id;
@@ -449,7 +457,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
             data_picsc->entries, data_picsc->num_entries, item_id->app_id);
         if (ent) {
           if (!tsc_cache_pat_get(am->lib_ctx, item_id->app_id,
-                                      &cur_ent->access_token)) {
+                                 &cur_ent->access_token)) {
             cur_ent->access_token = 0;
           }
           cur_ent->id = ent->id;
@@ -468,7 +476,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
     if (!data_ws) {
       pthread_mutex_unlock(&am->item_descs_mtx);
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_ws_details, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_ws_details, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       return;
@@ -478,7 +486,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
       free(data_ws);
       pthread_mutex_unlock(&am->item_descs_mtx);
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_ws_details, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_ws_details, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       return;
@@ -497,7 +505,7 @@ static void tscp_am_cb_changes(tek_sc_cm_client *_Nonnull client,
   pthread_mutex_unlock(&am->item_descs_mtx);
   if (!ctx->num_rem_reqs) {
     am->changenum = data_picsc->changenumber;
-    ctx->result = tsc_err_ok();
+    ctx->result = tsc_mkres_ok();
     atomic_store_explicit(&ctx->completed, 1, memory_order_release);
     tsci_os_futex_wake(&ctx->completed);
   }
@@ -518,11 +526,12 @@ static void tscp_am_cb_sp_servers(tek_sc_cm_client *_Nonnull client,
                                   void *_Nonnull user_data) {
   const tek_sc_cm_data_sp_servers *const data_sp = data;
   auto const ctx = &((tek_sc_am *)user_data)->cm_ctx;
-  if (tek_sc_err_success(&data_sp->result)) {
+  auto const inner = data_sp->result.inner;
+  if (tsc_res_ok(&data_sp->result)) {
     ctx->job_ctx->sp_srvs = data_sp->entries;
     ctx->job_ctx->num_sp_srvs = data_sp->num_entries;
-  } else if (data_sp->result.type == TEK_SC_ERR_TYPE_sub &&
-             data_sp->result.auxiliary == TEK_SC_ERRC_cm_not_signed_in) {
+  } else if (inner && inner->type == TSC_RES_TYPE_status &&
+             inner->status.status == TSC_STATUS_cm_not_signed_in) {
     tek_sc_cm_sign_in_anon(client, tscp_am_cb_signed_in, ctx->timeout);
     return;
   }
@@ -546,8 +555,9 @@ static void tscp_am_cb_depot_key(tek_sc_cm_client *_Nonnull client,
                                  void *_Nonnull user_data) {
   tek_sc_cm_data_depot_key *const data_dk = data;
   auto const ctx = &((tek_sc_am *)user_data)->cm_ctx;
-  if (data_dk->result.type == TEK_SC_ERR_TYPE_sub &&
-      data_dk->result.auxiliary == TEK_SC_ERRC_cm_not_signed_in) {
+  auto const inner = data_dk->result.inner;
+  if (inner && inner->type == TSC_RES_TYPE_status &&
+      inner->status.status == TSC_STATUS_cm_not_signed_in) {
     free(data_dk);
     tek_sc_cm_sign_in_anon(client, tscp_am_cb_signed_in, ctx->timeout);
     return;
@@ -572,10 +582,11 @@ static void tscp_am_cb_mrc(tek_sc_cm_client *_Nonnull client,
                            void *_Nonnull data, void *_Nonnull user_data) {
   tek_sc_cm_data_mrc *const data_mrc = data;
   auto const ctx = &((tek_sc_am *)user_data)->cm_ctx;
-  if (tek_sc_err_success(&data_mrc->result)) {
+  auto const inner = data_mrc->result.inner;
+  if (tsc_res_ok(&data_mrc->result)) {
     ctx->mrc = data_mrc->request_code;
-  } else if (data_mrc->result.type == TEK_SC_ERR_TYPE_sub &&
-             data_mrc->result.auxiliary == TEK_SC_ERRC_cm_not_signed_in) {
+  } else if (inner && inner->type == TSC_RES_TYPE_status &&
+             inner->status.status == TSC_STATUS_cm_not_signed_in) {
     free(data_mrc);
     tek_sc_cm_sign_in_anon(client, tscp_am_cb_signed_in, ctx->timeout);
     return;
@@ -601,10 +612,11 @@ static void tscp_am_cb_patch_info(tek_sc_cm_client *_Nonnull client,
                                   void *_Nonnull user_data) {
   const tek_sc_cm_data_dp_info *const data_dpi = data;
   auto const ctx = &((tek_sc_am *)user_data)->cm_ctx;
-  if (tek_sc_err_success(&data_dpi->result)) {
+  auto const inner = data_dpi->result.inner;
+  if (tsc_res_ok(&data_dpi->result)) {
     ctx->patch_available = data_dpi->available;
-  } else if (data_dpi->result.type == TEK_SC_ERR_TYPE_sub &&
-             data_dpi->result.auxiliary == TEK_SC_ERRC_cm_not_signed_in) {
+  } else if (inner && inner->type == TSC_RES_TYPE_status &&
+             inner->status.status == TSC_STATUS_cm_not_signed_in) {
     tek_sc_cm_sign_in_anon(client, tscp_am_cb_signed_in, ctx->timeout);
     return;
   }
@@ -615,12 +627,13 @@ static void tscp_am_cb_patch_info(tek_sc_cm_client *_Nonnull client,
 
 static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
                                  void *user_data) {
-  const tek_sc_err *const res = data;
+  const tsc_res *const res = data;
   tek_sc_am *const am = user_data;
   auto const ctx = &am->cm_ctx;
-  if (!tek_sc_err_success(res)) {
-    if (res->type == TEK_SC_ERR_TYPE_sub &&
-        res->auxiliary == TEK_SC_ERRC_cm_not_connected) {
+  if (!tsc_res_ok(res)) {
+    auto const inner = res->inner;
+    if (inner && inner->type == TSC_RES_TYPE_status &&
+        inner->status.status == TSC_STATUS_cm_not_connected) {
       tek_sc_cm_connect(client, tscp_am_cb_connected, ctx->timeout,
                         tscp_am_cb_disconnected);
     } else {
@@ -640,7 +653,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
     tek_sc_cm_data_pics *const data_pics = malloc(sizeof *data_pics);
     if (!data_pics) {
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       break;
@@ -649,13 +662,13 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
     if (!data_pics->app_entries) {
       free(data_pics);
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       break;
     }
     if (!tsc_cache_pat_get(am->lib_ctx, ctx->item_id->app_id,
-                                &data_pics->app_entries->access_token)) {
+                           &data_pics->app_entries->access_token)) {
       data_pics->app_entries->access_token = 0;
     }
     data_pics->app_entries->id = ctx->item_id->app_id;
@@ -671,7 +684,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
     tek_sc_cm_data_ws *const data_ws = malloc(sizeof *data_ws);
     if (!data_ws) {
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_ws_details, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_ws_details, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       break;
@@ -680,7 +693,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
     if (!data_ws->details) {
       free(data_ws);
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_ws_details, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_ws_details, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       break;
@@ -698,7 +711,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
     tek_sc_cm_data_depot_key *const data_dk = malloc(sizeof *data_dk);
     if (!data_dk) {
       ctx->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_depot_key, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_depot_key, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       break;
@@ -712,7 +725,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
   case TSCI_AM_PENDING_CM_REQ_mrc: {
     tek_sc_cm_data_mrc *const data_mrc = malloc(sizeof *data_mrc);
     if (!data_mrc) {
-      ctx->result = tsc_err_sub(TEK_SC_ERRC_cm_mrc, TEK_SC_ERRC_mem_alloc);
+      ctx->result = tsc_mkres_sub(TSC_STATUS_cm_mrc, TSC_STATUS_mem_alloc);
       atomic_store_explicit(&ctx->completed, 1, memory_order_release);
       tsci_os_futex_wake(&ctx->completed);
       break;
@@ -732,8 +745,7 @@ static void tscp_am_cb_signed_in(tek_sc_cm_client *client, void *data,
 
 //===-- Internal functions ------------------------------------------------===//
 
-tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *am,
-                                     const tsc_item_id *item_id) {
+tsc_res tsci_am_get_latest_man_id(tek_sc_am *am, const tsc_item_id *item_id) {
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
   cm_ctx->num_rem_reqs = 1;
@@ -745,13 +757,13 @@ tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *am,
     tek_sc_cm_data_ws *const data_ws = malloc(sizeof *data_ws);
     if (!data_ws) {
       pthread_mutex_unlock(&cm_ctx->mtx);
-      return tsc_err_sub(TEK_SC_ERRC_cm_ws_details, TEK_SC_ERRC_mem_alloc);
+      return tsc_mkres_sub(TSC_STATUS_cm_ws_details, TSC_STATUS_mem_alloc);
     }
     data_ws->details = malloc(sizeof *data_ws->details);
     if (!data_ws->details) {
       pthread_mutex_unlock(&cm_ctx->mtx);
       free(data_ws);
-      return tsc_err_sub(TEK_SC_ERRC_cm_ws_details, TEK_SC_ERRC_mem_alloc);
+      return tsc_mkres_sub(TSC_STATUS_cm_ws_details, TSC_STATUS_mem_alloc);
     }
     data_ws->details->id = item_id->ws_item_id;
     data_ws->num_details = 1;
@@ -763,16 +775,16 @@ tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *am,
     tek_sc_cm_data_pics *const data_pics = malloc(sizeof *data_pics);
     if (!data_pics) {
       pthread_mutex_unlock(&cm_ctx->mtx);
-      return tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+      return tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
     }
     data_pics->app_entries = malloc(sizeof *data_pics->app_entries);
     if (!data_pics->app_entries) {
       pthread_mutex_unlock(&cm_ctx->mtx);
       free(data_pics);
-      return tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+      return tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
     }
     if (!tsc_cache_pat_get(am->lib_ctx, item_id->app_id,
-                                &data_pics->app_entries->access_token)) {
+                           &data_pics->app_entries->access_token)) {
       data_pics->app_entries->access_token = 0;
     }
     data_pics->app_entries->id = item_id->app_id;
@@ -785,14 +797,14 @@ tek_sc_err tsci_am_get_latest_man_id(tek_sc_am *am,
   }
   if (!tsci_os_futex_wait(&cm_ctx->completed, 0, cm_ctx->timeout * 5 + 28000)) {
     cm_ctx->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_cm_timeout);
+        tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_cm_timeout);
   }
   auto const res = cm_ctx->result;
   pthread_mutex_unlock(&cm_ctx->mtx);
   return res;
 }
 
-tek_sc_err tsci_am_get_sp_servers(tek_sc_am *am, tsci_am_job_ctx *ctx) {
+tsc_res tsci_am_get_sp_servers(tek_sc_am *am, tsci_am_job_ctx *ctx) {
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
   cm_ctx->pending_req = TSCI_AM_PENDING_CM_REQ_sp_servers;
@@ -803,14 +815,14 @@ tek_sc_err tsci_am_get_sp_servers(tek_sc_am *am, tsci_am_job_ctx *ctx) {
                            cm_ctx->timeout);
   if (!tsci_os_futex_wait(&cm_ctx->completed, 0, cm_ctx->timeout * 3 + 29000)) {
     cm_ctx->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_sp_servers, TEK_SC_ERRC_cm_timeout);
+        tsc_mkres_sub(TSC_STATUS_cm_sp_servers, TSC_STATUS_cm_timeout);
   }
   auto const res = cm_ctx->result;
   pthread_mutex_unlock(&cm_ctx->mtx);
   return res;
 }
 
-tek_sc_err tsci_am_get_depot_key(tek_sc_am *am, const tsc_item_id *item_id) {
+tsc_res tsci_am_get_depot_key(tek_sc_am *am, const tsc_item_id *item_id) {
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
   cm_ctx->pending_req = TSCI_AM_PENDING_CM_REQ_depot_key;
@@ -820,7 +832,7 @@ tek_sc_err tsci_am_get_depot_key(tek_sc_am *am, const tsc_item_id *item_id) {
   tek_sc_cm_data_depot_key *const data_dk = malloc(sizeof *data_dk);
   if (!data_dk) {
     pthread_mutex_unlock(&cm_ctx->mtx);
-    return tsc_err_sub(TEK_SC_ERRC_cm_depot_key, TEK_SC_ERRC_mem_alloc);
+    return tsc_mkres_sub(TSC_STATUS_cm_depot_key, TSC_STATUS_mem_alloc);
   }
   data_dk->app_id = item_id->app_id;
   data_dk->depot_id = item_id->depot_id;
@@ -828,15 +840,15 @@ tek_sc_err tsci_am_get_depot_key(tek_sc_am *am, const tsc_item_id *item_id) {
                           cm_ctx->timeout);
   if (!tsci_os_futex_wait(&cm_ctx->completed, 0, cm_ctx->timeout * 3 + 29000)) {
     cm_ctx->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_depot_key, TEK_SC_ERRC_cm_timeout);
+        tsc_mkres_sub(TSC_STATUS_cm_depot_key, TSC_STATUS_cm_timeout);
   }
   auto const res = cm_ctx->result;
   pthread_mutex_unlock(&cm_ctx->mtx);
   return res;
 }
 
-tek_sc_err tsci_am_get_mrc(tek_sc_am *am, const tsc_item_id *item_id,
-                           uint64_t manifest_id, uint64_t *mrc) {
+tsc_res tsci_am_get_mrc(tek_sc_am *am, const tsc_item_id *item_id,
+                        uint64_t manifest_id, uint64_t *mrc) {
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
   cm_ctx->pending_req = TSCI_AM_PENDING_CM_REQ_mrc;
@@ -847,27 +859,26 @@ tek_sc_err tsci_am_get_mrc(tek_sc_am *am, const tsc_item_id *item_id,
   tek_sc_cm_data_mrc *const data_mrc = malloc(sizeof *data_mrc);
   if (!data_mrc) {
     pthread_mutex_unlock(&cm_ctx->mtx);
-    return tsc_err_sub(TEK_SC_ERRC_cm_mrc, TEK_SC_ERRC_mem_alloc);
+    return tsc_mkres_sub(TSC_STATUS_cm_mrc, TSC_STATUS_mem_alloc);
   }
   data_mrc->app_id = item_id->app_id;
   data_mrc->depot_id = item_id->depot_id;
   data_mrc->manifest_id = manifest_id;
   tek_sc_cm_get_mrc(am->cm_client, data_mrc, tscp_am_cb_mrc, cm_ctx->timeout);
   if (!tsci_os_futex_wait(&cm_ctx->completed, 0, cm_ctx->timeout * 3 + 29000)) {
-    cm_ctx->result = tsc_err_sub(TEK_SC_ERRC_cm_mrc, TEK_SC_ERRC_cm_timeout);
+    cm_ctx->result = tsc_mkres_sub(TSC_STATUS_cm_mrc, TSC_STATUS_cm_timeout);
   }
   auto const res = cm_ctx->result;
-  if (tek_sc_err_success(&res)) {
+  if (tsc_res_ok(&res)) {
     *mrc = cm_ctx->mrc;
   }
   pthread_mutex_unlock(&cm_ctx->mtx);
   return res;
 }
 
-tek_sc_err tsci_am_get_patch_info(tek_sc_am *am, const tsc_item_id *item_id,
-                                  uint64_t source_manifest_id,
-                                  uint64_t target_manifest_id,
-                                  bool *available) {
+tsc_res tsci_am_get_patch_info(tek_sc_am *am, const tsc_item_id *item_id,
+                               uint64_t source_manifest_id,
+                               uint64_t target_manifest_id, bool *available) {
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
   cm_ctx->pending_req = TSCI_AM_PENDING_CM_REQ_patch_info;
@@ -881,10 +892,10 @@ tek_sc_err tsci_am_get_patch_info(tek_sc_am *am, const tsc_item_id *item_id,
                         cm_ctx->timeout);
   if (!tsci_os_futex_wait(&cm_ctx->completed, 0, cm_ctx->timeout * 3 + 29000)) {
     cm_ctx->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_depot_patch_info, TEK_SC_ERRC_cm_timeout);
+        tsc_mkres_sub(TSC_STATUS_cm_depot_patch_info, TSC_STATUS_cm_timeout);
   }
   auto const res = cm_ctx->result;
-  if (tek_sc_err_success(&res)) {
+  if (tsc_res_ok(&res)) {
     *available = cm_ctx->patch_available;
   }
   pthread_mutex_unlock(&cm_ctx->mtx);
@@ -893,12 +904,12 @@ tek_sc_err tsci_am_get_patch_info(tek_sc_am *am, const tsc_item_id *item_id,
 
 //===-- Public function ---------------------------------------------------===//
 
-tek_sc_err tek_sc_am_check_for_upds(tek_sc_am *am, long timeout_ms) {
+tsc_res tek_sc_am_check_for_upds(tek_sc_am *am, long timeout_ms) {
   pthread_mutex_lock(&am->item_descs_mtx);
   const bool empty = am->item_descs == nullptr;
   pthread_mutex_unlock(&am->item_descs_mtx);
   if (empty) {
-    return tsc_err_ok();
+    return tsc_mkres_ok();
   }
   auto const cm_ctx = &am->cm_ctx;
   pthread_mutex_lock(&cm_ctx->mtx);
@@ -909,10 +920,10 @@ tek_sc_err tek_sc_am_check_for_upds(tek_sc_am *am, long timeout_ms) {
                         timeout_ms);
   if (!tsci_os_futex_wait(&cm_ctx->completed, 0, timeout_ms * 5 + 28000)) {
     cm_ctx->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_changes, TEK_SC_ERRC_cm_timeout);
+        tsc_mkres_sub(TSC_STATUS_cm_changes, TSC_STATUS_cm_timeout);
   }
   auto const res = cm_ctx->result;
-  if (tek_sc_err_success(&res)) {
+  if (tsc_res_ok(&res)) {
     am->changenum = cm_ctx->pending_changenum;
     static const char query[] = "UPDATE state SET changenum = ?";
     sqlite3_stmt *stmt;

@@ -1,6 +1,6 @@
 //===-- am_job_download.c - job download stage implementation -------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -20,8 +20,8 @@
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cache.h"
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 #include "tek-steamclient/sp.h"
 
 #include <pthread.h>
@@ -69,7 +69,7 @@ struct tscp_amjdw_wt_ctx {
   ///    used with @ref tsci_os_aio_get_compls.
   tsci_os_aio_req *_Nullable *_Nonnull compl_reqs;
   /// The result of running the thread. Receives an error if one occurs.
-  tek_sc_err result;
+  tsc_res result;
   /// Asynchronous I/O context.
   tsci_os_aio_ctx aio_ctx;
 };
@@ -81,7 +81,7 @@ struct tscp_amjdw_ctx {
   /// Pointer to the job context.
   tsci_am_job_ctx *_Nonnull job_ctx;
   /// Handle for the chunk buffer file.
-  tek_sc_os_handle cb_handle;
+  tsc_os_handle cb_handle;
   /// Number of currently running worker threads.
   _Atomic(uint32_t) num_wts_active;
   /// Pointer to the SteamPipe multi downloader instance.
@@ -105,9 +105,8 @@ struct tscp_amjdw_ctx {
 static bool tscp_amjdw_process_io_req(tscp_amjdw_wt_ctx *_Nonnull wt_ctx,
                                       tscp_amjdw_req *_Nonnull req) {
   if (req->aio_req.result) {
-    wt_ctx->result =
-        tsci_os_io_err(req->aio_req.handle, TEK_SC_ERRC_am_io,
-                       req->aio_req.result, TEK_SC_ERR_IO_TYPE_write);
+    wt_ctx->result = tsci_os_io_err(req->aio_req.handle, TSC_STATUS_am_io,
+                                    req->aio_req.result, TSC_IO_TYPE_write);
     return false;
   }
   auto const dd_chunk = req->dd_chunk;
@@ -123,8 +122,8 @@ static bool tscp_amjdw_process_io_req(tscp_amjdw_wt_ctx *_Nonnull wt_ctx,
         (is_new ? chunk->offset : dd_chunk->chunk_buf_offset) + req->offset,
         false);
     if (errc) {
-      wt_ctx->result = tsci_os_io_err(req->aio_req.handle, TEK_SC_ERRC_am_io,
-                                      errc, TEK_SC_ERR_IO_TYPE_aio_submit);
+      wt_ctx->result = tsci_os_io_err(req->aio_req.handle, TSC_STATUS_am_io,
+                                      errc, TSC_IO_TYPE_aio_submit);
       return false;
     }
     ++wt_ctx->num_reqs_io;
@@ -188,9 +187,9 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
             dir->handle, file->file->name, TSCI_OS_FILE_ACCESS_write,
             TSCI_OS_FILE_OPT_none);
         if (handle == TSCI_OS_INVALID_HANDLE) {
-          wt_ctx->result = tsci_os_io_err_at(
-              dir->handle, file->file->name, TEK_SC_ERRC_am_io,
-              tsci_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+          wt_ctx->result =
+              tsci_os_io_err_at(dir->handle, file->file->name, TSC_STATUS_am_io,
+                                tsci_os_get_last_error(), TSC_IO_TYPE_open);
           atomic_store_explicit(&file->status_a,
                                 TEK_SC_JOB_ENTRY_STATUS_pending,
                                 memory_order_relaxed);
@@ -269,7 +268,7 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
       // Pause if requested
       if (atomic_load_explicit(state, memory_order_relaxed) ==
           TEK_SC_AM_JOB_STATE_pause_pending) {
-        wt_ctx->result = tsc_err_basic(TEK_SC_ERRC_paused);
+        wt_ctx->result = tsc_mkres_basic(TSC_STATUS_paused);
         return false;
       }
       if (!registered) {
@@ -278,12 +277,14 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
           auto const sp_req =
               tek_sc_sp_multi_dlr_process(dlr, wt_index, true, &wt_ctx->result);
           if (!sp_req) {
-            if (tek_sc_err_success(&wt_ctx->result)) {
+            if (wt_ctx->result.type == TSC_RES_TYPE_status &&
+                wt_ctx->result.status.status == TSC_STATUS_ok) {
               continue;
             }
             return false;
           }
-          if (!tek_sc_err_success(&sp_req->result)) {
+          if (sp_req->result.type != TSC_RES_TYPE_status ||
+              sp_req->result.status.status != TSC_STATUS_ok) {
             wt_ctx->result = sp_req->result;
             return false;
           }
@@ -300,8 +301,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
               true);
           if (errc) {
             wt_ctx->result =
-                tsci_os_io_err(req->aio_req.handle, TEK_SC_ERRC_am_io, errc,
-                               TEK_SC_ERR_IO_TYPE_aio_submit);
+                tsci_os_io_err(req->aio_req.handle, TSC_STATUS_am_io, errc,
+                               TSC_IO_TYPE_aio_submit);
             return false;
           }
           ++wt_ctx->num_reqs_io;
@@ -312,8 +313,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
                                      wt_ctx->num_reqs, wt_ctx->num_reqs_io);
           if (num_reqs < 0) {
             wt_ctx->result =
-                tsci_err_os(TEK_SC_ERRC_am_io, tsci_os_get_last_error());
-            wt_ctx->result.extra = TEK_SC_ERR_IO_TYPE_aio_wait;
+                tsci_err_os(TSC_STATUS_am_io, tsci_os_get_last_error());
+            wt_ctx->result.os.io_type = TSC_IO_TYPE_aio_wait;
             return false;
           }
           wt_ctx->num_reqs_io -= num_reqs;
@@ -327,8 +328,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
         }
         auto const errc = tsci_os_aio_register_file(&wt_ctx->aio_ctx, handle);
         if (errc) {
-          wt_ctx->result = tsci_os_io_err(handle, TEK_SC_ERRC_am_io, errc,
-                                          TEK_SC_ERR_IO_TYPE_aio_reg);
+          wt_ctx->result = tsci_os_io_err(handle, TSC_STATUS_am_io, errc,
+                                          TSC_IO_TYPE_aio_reg);
           return false;
         }
         registered = true;
@@ -341,8 +342,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
               &wt_ctx->aio_ctx, wt_ctx->compl_reqs, wt_ctx->num_reqs, 0);
           if (num_reqs < 0) {
             wt_ctx->result =
-                tsci_err_os(TEK_SC_ERRC_am_io, tsci_os_get_last_error());
-            wt_ctx->result.extra = TEK_SC_ERR_IO_TYPE_aio_wait;
+                tsci_err_os(TSC_STATUS_am_io, tsci_os_get_last_error());
+            wt_ctx->result.os.io_type = TSC_IO_TYPE_aio_wait;
             return false;
           }
           if (num_reqs) {
@@ -362,7 +363,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
           auto const sp_req = tek_sc_sp_multi_dlr_process(dlr, wt_index, false,
                                                           &wt_ctx->result);
           if (sp_req) {
-            if (!tek_sc_err_success(&sp_req->result)) {
+            if (sp_req->result.type != TSC_RES_TYPE_status ||
+                sp_req->result.status.status != TSC_STATUS_ok) {
               wt_ctx->result = sp_req->result;
               return false;
             }
@@ -375,13 +377,14 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
                 is_new ? chunk->offset : req->dd_chunk->chunk_buf_offset, true);
             if (errc) {
               wt_ctx->result =
-                  tsci_os_io_err(req->aio_req.handle, TEK_SC_ERRC_am_io, errc,
-                                 TEK_SC_ERR_IO_TYPE_aio_submit);
+                  tsci_os_io_err(req->aio_req.handle, TSC_STATUS_am_io, errc,
+                                 TSC_IO_TYPE_aio_submit);
               return false;
             }
             ++wt_ctx->num_reqs_io;
             continue;
-          } else if (!tek_sc_err_success(&wt_ctx->result)) {
+          } else if (wt_ctx->result.type != TSC_RES_TYPE_status ||
+                     wt_ctx->result.status.status != TSC_STATUS_ok) {
             return false;
           }
         }
@@ -391,8 +394,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
               &wt_ctx->aio_ctx, wt_ctx->compl_reqs, wt_ctx->num_reqs, 1);
           if (num_reqs < 0) {
             wt_ctx->result =
-                tsci_err_os(TEK_SC_ERRC_am_io, tsci_os_get_last_error());
-            wt_ctx->result.extra = TEK_SC_ERR_IO_TYPE_aio_wait;
+                tsci_err_os(TSC_STATUS_am_io, tsci_os_get_last_error());
+            wt_ctx->result.os.io_type = TSC_IO_TYPE_aio_wait;
             return false;
           }
           wt_ctx->num_reqs_io -= num_reqs;
@@ -408,12 +411,14 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
           auto const sp_req =
               tek_sc_sp_multi_dlr_process(dlr, wt_index, true, &wt_ctx->result);
           if (!sp_req) {
-            if (tek_sc_err_success(&wt_ctx->result)) {
+            if (wt_ctx->result.type == TSC_RES_TYPE_status &&
+                wt_ctx->result.status.status == TSC_STATUS_ok) {
               continue;
             }
             return false;
           }
-          if (!tek_sc_err_success(&sp_req->result)) {
+          if (sp_req->result.type != TSC_RES_TYPE_status ||
+              sp_req->result.status.status != TSC_STATUS_ok) {
             wt_ctx->result = sp_req->result;
             return false;
           }
@@ -426,8 +431,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
               is_new ? chunk->offset : req->dd_chunk->chunk_buf_offset, true);
           if (errc) {
             wt_ctx->result =
-                tsci_os_io_err(req->aio_req.handle, TEK_SC_ERRC_am_io, errc,
-                               TEK_SC_ERR_IO_TYPE_aio_submit);
+                tsci_os_io_err(req->aio_req.handle, TSC_STATUS_am_io, errc,
+                               TSC_IO_TYPE_aio_submit);
             return false;
           }
           ++wt_ctx->num_reqs_io;
@@ -440,7 +445,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
       req->dd_chunk = chunk;
       wt_ctx->result =
           tek_sc_sp_multi_dlr_submit_req(dlr, wt_index, &req->sp_req);
-      if (!tek_sc_err_success(&wt_ctx->result)) {
+      if (wt_ctx->result.type != TSC_RES_TYPE_status ||
+          wt_ctx->result.status.status != TSC_STATUS_ok) {
         return false;
       }
       ++wt_ctx->num_reqs_dw;
@@ -466,8 +472,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
             tsci_os_dir_create_at(dir->handle, subdir->dir->name);
         if (handle == TSCI_OS_INVALID_HANDLE) {
           wt_ctx->result = tsci_os_io_err_at(
-              dir->handle, subdir->dir->name, TEK_SC_ERRC_am_io,
-              tsci_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+              dir->handle, subdir->dir->name, TSC_STATUS_am_io,
+              tsci_os_get_last_error(), TSC_IO_TYPE_open);
           atomic_store_explicit(&subdir->status_a,
                                 TEK_SC_JOB_ENTRY_STATUS_pending,
                                 memory_order_relaxed);
@@ -552,9 +558,9 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
   tscp_amjdw_wt_ctx *const wt_ctx = arg;
   auto const ctx = wt_ctx->ctx;
   const int wt_index = wt_ctx - ctx->wt_ctxs;
-  tek_sc_os_char name[16];
+  tsc_os_char name[16];
   TSCI_OS_SNPRINTF(name, sizeof name / sizeof *name,
-                   TEK_SC_OS_STR("tsc worker #%u"), wt_index);
+                   TSC_OS_STR("tsc worker #%u"), wt_index);
   tsci_os_set_thread_name(name);
   auto const errc = tsci_os_aio_ctx_init(&wt_ctx->aio_ctx, wt_ctx->num_reqs,
                                          wt_ctx->next_req[0].sp_req.data,
@@ -567,21 +573,23 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
             memory_order_relaxed, memory_order_relaxed)) {
       tek_sc_sp_multi_dlr_cancel(ctx->dlr);
     }
-    wt_ctx->result = tsci_err_os(TEK_SC_ERRC_aio_init, errc);
+    wt_ctx->result = tsci_err_os(TSC_STATUS_aio_init, errc);
     goto exit;
   }
-  wt_ctx->result = tsc_err_ok();
+  wt_ctx->result = tsc_mkres_ok();
   if (tscp_amjdw_process_dir(ctx, wt_ctx, ctx->job_ctx->delta.dirs)) {
     while (wt_ctx->num_reqs_dw) {
       auto const sp_req = tek_sc_sp_multi_dlr_process(ctx->dlr, wt_index, true,
                                                       &wt_ctx->result);
       if (!sp_req) {
-        if (tek_sc_err_success(&wt_ctx->result)) {
+        if (wt_ctx->result.type == TSC_RES_TYPE_status &&
+            wt_ctx->result.status.status == TSC_STATUS_ok) {
           continue;
         }
         break;
       }
-      if (!tek_sc_err_success(&sp_req->result)) {
+      if (sp_req->result.type != TSC_RES_TYPE_status ||
+          sp_req->result.status.status != TSC_STATUS_ok) {
         wt_ctx->result = sp_req->result;
         break;
       }
@@ -597,8 +605,8 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
               : dd_chunk->chunk_buf_offset,
           true);
       if (errc) {
-        wt_ctx->result = tsci_os_io_err(req->aio_req.handle, TEK_SC_ERRC_am_io,
-                                        errc, TEK_SC_ERR_IO_TYPE_aio_submit);
+        wt_ctx->result = tsci_os_io_err(req->aio_req.handle, TSC_STATUS_am_io,
+                                        errc, TSC_IO_TYPE_aio_submit);
         break;
       }
       ++wt_ctx->num_reqs_io;
@@ -616,10 +624,11 @@ static bool tscp_amjdw_process_dir(tscp_amjdw_ctx *_Nonnull ctx,
         tsci_os_aio_get_compls(&wt_ctx->aio_ctx, wt_ctx->compl_reqs,
                                wt_ctx->num_reqs, wt_ctx->num_reqs_io);
     if (num_reqs < 0) {
-      if (tek_sc_err_success(&wt_ctx->result)) {
+      if (wt_ctx->result.type == TSC_RES_TYPE_status &&
+          wt_ctx->result.status.status == TSC_STATUS_ok) {
         wt_ctx->result =
-            tsci_err_os(TEK_SC_ERRC_am_io, tsci_os_get_last_error());
-        wt_ctx->result.extra = TEK_SC_ERR_IO_TYPE_aio_wait;
+            tsci_err_os(TSC_STATUS_am_io, tsci_os_get_last_error());
+        wt_ctx->result.os.io_type = TSC_IO_TYPE_aio_wait;
       }
       break;
     }
@@ -691,8 +700,8 @@ static int64_t tscp_amjdw_init_dir(tek_sc_dd_dir *_Nonnull dir) {
 
 //===-- Internal function -------------------------------------------------===//
 
-tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
-                                tsci_am_job_ctx *ctx) {
+tsc_res tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
+                             tsci_am_job_ctx *ctx) {
   tscp_amjdw_ctx dwctx;
   dwctx.desc = desc;
   dwctx.job_ctx = ctx;
@@ -708,7 +717,7 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
                 TEK_SC_AM_UPD_TYPE_stage | TEK_SC_AM_UPD_TYPE_progress);
     if (atomic_load_explicit(&job->state, memory_order_relaxed) ==
         TEK_SC_AM_JOB_STATE_pause_pending) {
-      return tsc_err_basic(TEK_SC_ERRC_paused);
+      return tsc_mkres_basic(TSC_STATUS_paused);
     }
   }
   atomic_init(&root_delta_dir->ref_count, -1);
@@ -721,12 +730,12 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
         !(flags & TEK_SC_DD_FILE_FLAG_new)) {
       // Open the chunk buffer file right here
       dwctx.cb_handle = tsci_os_file_create_at(
-          ctx->dir_handle, TEK_SC_OS_STR("chunk_buf"),
-          TSCI_OS_FILE_ACCESS_write, TSCI_OS_FILE_OPT_none);
+          ctx->dir_handle, TSC_OS_STR("chunk_buf"), TSCI_OS_FILE_ACCESS_write,
+          TSCI_OS_FILE_OPT_none);
       if (dwctx.cb_handle == TSCI_OS_INVALID_HANDLE) {
-        return tsci_os_io_err_at(ctx->dir_handle, TEK_SC_OS_STR("chunk_buf"),
-                                 TEK_SC_ERRC_am_io, tsci_os_get_last_error(),
-                                 TEK_SC_ERR_IO_TYPE_open);
+        return tsci_os_io_err_at(ctx->dir_handle, TSC_OS_STR("chunk_buf"),
+                                 TSC_STATUS_am_io, tsci_os_get_last_error(),
+                                 TSC_IO_TYPE_open);
       }
       break;
     }
@@ -741,13 +750,12 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
   }
   // Round comp_buf_size up to the next page boundary
   comp_buf_size = (comp_buf_size + 0xFFF) & ~0xFFF;
-  tek_sc_err res;
+  tsc_res res;
   // Initialize the rest of download context
   auto const depot_id = desc->desc.id.depot_id;
   tsc_aes256_key depot_key;
-  if (!tsc_cache_dk_get(am->lib_ctx, desc->desc.id.depot_id,
-                                &depot_key)) {
-    res = tsc_err_basic(TEK_SC_ERRC_depot_key_not_found);
+  if (!tsc_cache_dk_get(am->lib_ctx, desc->desc.id.depot_id, &depot_key)) {
+    res = tsc_mkres_basic(TSC_STATUS_depot_key_not_found);
     goto close_cb_file;
   }
   atomic_init(&dwctx.num_wts_active, 0);
@@ -767,14 +775,14 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
   const size_t buf_size = (0x100000 + comp_buf_size) * num_reqs;
   dwctx.buffer = tsci_os_mem_alloc(buf_size);
   if (!dwctx.buffer) {
-    res = tsci_err_os(TEK_SC_ERRC_mem_alloc, tsci_os_get_last_error());
+    res = tsci_err_os(TSC_STATUS_mem_alloc, tsci_os_get_last_error());
     goto destroy_dlr;
   }
   dwctx.wt_ctxs =
       malloc(sizeof *dwctx.wt_ctxs * num_threads +
              (sizeof(tscp_amjdw_req) + sizeof(tsci_os_aio_req *)) * num_reqs);
   if (!dwctx.wt_ctxs) {
-    res = tsc_err_basic(TEK_SC_ERRC_mem_alloc);
+    res = tsc_mkres_basic(TSC_STATUS_mem_alloc);
     goto free_buffer;
   }
   auto const reqs = (tscp_amjdw_req *)(dwctx.wt_ctxs + num_threads);
@@ -805,12 +813,12 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
   // Start worker threads
   pthread_attr_t attr;
   if (pthread_attr_init(&attr)) {
-    res = tsc_err_basic(TEK_SC_ERRC_wt_start);
+    res = tsc_mkres_basic(TSC_STATUS_wt_start);
     goto free_arrs;
   }
   if (pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED)) {
     pthread_attr_destroy(&attr);
-    res = tsc_err_basic(TEK_SC_ERRC_wt_start);
+    res = tsc_mkres_basic(TSC_STATUS_wt_start);
     goto free_arrs;
   }
   for (int i = 0; i < num_threads; ++i) {
@@ -832,9 +840,9 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
         tsci_os_futex_wait(&dwctx.num_wts_active, num, UINT32_MAX);
       }
       for (int j = 0; j < i; ++j) {
-        free((void *)dwctx.wt_ctxs[j].result.uri);
+        free(dwctx.wt_ctxs[j].result.inner);
       }
-      res = tsc_err_basic(TEK_SC_ERRC_wt_start);
+      res = tsc_mkres_basic(TSC_STATUS_wt_start);
       goto free_arrs;
     }
   }
@@ -852,17 +860,20 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
     }
   }
   // Gather worker thread context results
-  res = tsc_err_ok();
+  res = tsc_mkres_ok();
   for (int i = 0; i < num_threads; ++i) {
     auto const wt_res = &dwctx.wt_ctxs[i].result;
-    if (tek_sc_err_success(wt_res)) {
+    if (wt_res->type == TSC_RES_TYPE_status &&
+        wt_res->status.status == TSC_STATUS_ok) {
       continue;
     }
-    if (tek_sc_err_success(&res) || (res.primary == TEK_SC_ERRC_paused &&
-                                     wt_res->primary != TEK_SC_ERRC_paused)) {
+    if (res.type == TSC_RES_TYPE_status &&
+        (res.status.status == TSC_STATUS_ok ||
+         (res.status.status == TSC_STATUS_paused &&
+          wt_res->status.status != TSC_STATUS_paused))) {
       res = *wt_res;
     } else {
-      free((void *)wt_res->uri);
+      free(wt_res->inner);
     }
   }
   // Make sure no dangling handles are left opened
@@ -880,7 +891,7 @@ tek_sc_err tsci_am_job_download(tek_sc_am *am, tsci_am_item_desc *desc,
       dir->handle = TSCI_OS_INVALID_HANDLE;
     }
   }
-  if (tek_sc_err_success(&res)) {
+  if (res.type == TSC_RES_TYPE_status && res.status.status == TSC_STATUS_ok) {
     // Reset delta progress and set the next stage
     for (int i = 0; i < ctx->delta.num_chunks; ++i) {
       ctx->delta.chunks[i].status = TEK_SC_JOB_ENTRY_STATUS_pending;

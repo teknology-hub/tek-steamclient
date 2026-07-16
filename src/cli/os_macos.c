@@ -55,9 +55,9 @@ static void tscl_sig_handler(int sig) {
 
 //===-- General functions -------------------------------------------------===//
 
-void tscl_os_close_handle(tek_sc_os_handle handle) { close(handle); }
+void tscl_os_close_handle(tsc_os_handle handle) { close(handle); }
 
-tek_sc_os_char *tscl_os_get_cwd(void) {
+tsc_os_char *tscl_os_get_cwd(void) {
   char *const cwd = malloc(PATH_MAX);
   if (cwd) {
     getcwd(cwd, PATH_MAX);
@@ -66,7 +66,7 @@ tek_sc_os_char *tscl_os_get_cwd(void) {
   }
   return cwd;
 }
-int64_t tscl_os_get_disk_free_space(const tek_sc_os_char *path) {
+int64_t tscl_os_get_disk_free_space(const tsc_os_char *path) {
   struct statvfs stvfs;
   if (statvfs(path, &stvfs) < 0) {
     return -1;
@@ -74,7 +74,7 @@ int64_t tscl_os_get_disk_free_space(const tek_sc_os_char *path) {
   return stvfs.f_bavail * stvfs.f_frsize;
 }
 
-char *tscl_os_get_err_msg(tek_sc_os_errc errc) {
+char *tscl_os_get_err_msg(tsc_os_errc errc) {
   char *const buf = malloc(256);
   if (!buf) {
     abort();
@@ -86,7 +86,7 @@ char *tscl_os_get_err_msg(tek_sc_os_errc errc) {
   return buf;
 }
 
-tek_sc_os_errc tscl_os_get_last_error(void) { return errno; }
+tsc_os_errc tscl_os_get_last_error(void) { return errno; }
 
 uint64_t tscl_os_get_ticks(void) {
   struct timespec ts;
@@ -110,8 +110,8 @@ void tscl_os_unreg_sig_handler(void) {
 
 //===-- I/O functions -----------------------------------------------------===//
 
-tek_sc_err tscl_os_io_err(tek_sc_os_handle handle, tek_sc_errc prim,
-                          tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
+tsc_res tscl_os_io_err(tsc_os_handle handle, tsc_status prim, tsc_os_errc errc,
+                       tsc_io_type io_type) {
   char *buf = malloc(PATH_MAX);
   if (buf) {
     char path[25];
@@ -124,16 +124,31 @@ tek_sc_err tscl_os_io_err(tek_sc_os_handle handle, tek_sc_errc prim,
       buf = nullptr;
     }
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  auto const path_size = buf ? strlen(buf) + 1 : 0;
+  tsc_res *inner = malloc(sizeof *inner + path_size);
+  if (inner) {
+    char *path_buf;
+    if (path_size) {
+      path_buf = (char *)&inner[1];
+      memcpy(path_buf, buf, path_size);
+    } else {
+      path_buf = nullptr;
+    }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
+  }
+  if (buf) {
+    free(buf);
+  }
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
-tek_sc_err tscl_os_io_err_at(tek_sc_os_handle parent_dir_handle,
-                             const tek_sc_os_char *name, tek_sc_errc prim,
-                             tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
+tsc_res tscl_os_io_err_at(tsc_os_handle parent_dir_handle,
+                          const tsc_os_char *name, tsc_status prim,
+                          tsc_os_errc errc, tsc_io_type io_type) {
   char *buf = malloc(PATH_MAX);
   if (buf) {
     char path[25];
@@ -147,19 +162,34 @@ tek_sc_err tscl_os_io_err_at(tek_sc_os_handle parent_dir_handle,
       strlcpy(&buf[res + 1], name, PATH_MAX - res - 1);
     }
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  auto const path_size = buf ? strlen(buf) + 1 : 0;
+  tsc_res *inner = malloc(sizeof *inner + path_size);
+  if (inner) {
+    char *path_buf;
+    if (path_size) {
+      path_buf = (char *)&inner[1];
+      memcpy(path_buf, buf, path_size);
+    } else {
+      path_buf = nullptr;
+    }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
+  }
+  if (buf) {
+    free(buf);
+  }
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
-tek_sc_os_handle tscl_os_file_open_at(tek_sc_os_handle parent_dir_handle,
-                                      const tek_sc_os_char *name) {
+tsc_os_handle tscl_os_file_open_at(tsc_os_handle parent_dir_handle,
+                                   const tsc_os_char *name) {
   return openat(parent_dir_handle, name, O_RDONLY | O_CLOEXEC);
 }
 
-bool tscl_os_file_read(tek_sc_os_handle handle, void *buf, size_t n) {
+bool tscl_os_file_read(tsc_os_handle handle, void *buf, size_t n) {
   for (;;) {
     auto const bytes_read = read(handle, buf, n);
     if (bytes_read < 0) {
@@ -179,7 +209,7 @@ bool tscl_os_file_read(tek_sc_os_handle handle, void *buf, size_t n) {
   }
 }
 
-size_t tscl_os_file_get_size(tek_sc_os_handle handle) {
+size_t tscl_os_file_get_size(tsc_os_handle handle) {
   struct stat st;
   return fstat(handle, &st) < 0 ? SIZE_MAX : st.st_size;
 }
@@ -218,20 +248,20 @@ void tscl_os_futex_wake(_Atomic(uint32_t) *addr) {
 
 //===-- OS string functions -----------------------------------------------===//
 
-bool tscl_os_fgets(tek_sc_os_char *str, int size) {
+bool tscl_os_fgets(tsc_os_char *str, int size) {
   return fgets(str, size, stdin) != nullptr;
 }
 
-tek_sc_os_char *tscl_os_strchr(tek_sc_os_char *str, tek_sc_os_char c) {
+tsc_os_char *tscl_os_strchr(tsc_os_char *str, tsc_os_char c) {
   return strchr(str, c);
 }
 
-tek_sc_os_char *tscl_os_strrchr(tek_sc_os_char *str, tek_sc_os_char c) {
+tsc_os_char *tscl_os_strrchr(tsc_os_char *str, tsc_os_char c) {
   return strrchr(str, c);
 }
 
-int tscl_os_strcmp(const tek_sc_os_char *restrict left,
-                   const tek_sc_os_char *restrict right) {
+int tscl_os_strcmp(const tsc_os_char *restrict left,
+                   const tsc_os_char *restrict right) {
   return strcmp(left, right);
 }
 
@@ -239,14 +269,14 @@ void tscl_os_strlcat_utf8(char *str, const char *src, size_t size) {
   strlcat(str, src, size);
 }
 
-size_t tscl_os_strlen(const tek_sc_os_char *str) { return strlen(str); }
+size_t tscl_os_strlen(const tsc_os_char *str) { return strlen(str); }
 
-unsigned long long tscl_os_strtoull(const tek_sc_os_char *str,
-                                    const tek_sc_os_char **endptr) {
+unsigned long long tscl_os_strtoull(const tsc_os_char *str,
+                                    const tsc_os_char **endptr) {
   return strtoull(str, (char **)endptr, 10);
 }
 
-char *tscl_os_str_to_utf8(const tek_sc_os_char *str) {
+char *tscl_os_str_to_utf8(const tsc_os_char *str) {
   auto const res = strdup(str);
   if (!res) {
     abort();

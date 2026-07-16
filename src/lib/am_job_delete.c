@@ -1,6 +1,6 @@
 //===-- am_job_delete.c - job deletion stage implementation ---------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -19,8 +19,8 @@
 #include "tek-steamclient/am.h"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 
 #include <inttypes.h>
 #include <stdatomic.h>
@@ -43,8 +43,8 @@
   gnu::access(write_only, 4)]]
 static bool tscp_amjdel_process_dir(tsci_am_item_desc *_Nonnull item_desc,
                                     tek_sc_dd_dir *_Nonnull dir,
-                                    tek_sc_os_handle dir_handle,
-                                    tek_sc_err *_Nonnull err) {
+                                    tsc_os_handle dir_handle,
+                                    tsc_res *_Nonnull err) {
   auto const desc = &item_desc->desc;
   auto const job = &desc->job;
   auto const state = &job->state;
@@ -59,15 +59,14 @@ static bool tscp_amjdel_process_dir(tsci_am_item_desc *_Nonnull item_desc,
     // Pause if requested
     if (atomic_load_explicit(state, memory_order_relaxed) ==
         TEK_SC_AM_JOB_STATE_pause_pending) {
-      *err = tsc_err_basic(TEK_SC_ERRC_paused);
+      *err = tsc_mkres_basic(TSC_STATUS_paused);
       return false;
     }
     if (!tsci_os_file_delete_at(dir_handle, file->file->name)) {
       auto const errc = tsci_os_get_last_error();
       if (errc != TSCI_OS_ERR_FILE_NOT_FOUND) {
-        *err =
-            tsci_os_io_err_at(dir_handle, file->file->name, TEK_SC_ERRC_am_io,
-                              errc, TEK_SC_ERR_IO_TYPE_delete);
+        *err = tsci_os_io_err_at(dir_handle, file->file->name, TSC_STATUS_am_io,
+                                 errc, TSC_IO_TYPE_delete);
         return false;
       }
     }
@@ -91,8 +90,7 @@ static bool tscp_amjdel_process_dir(tsci_am_item_desc *_Nonnull item_desc,
         auto const errc = tsci_os_get_last_error();
         if (errc != TSCI_OS_ERR_FILE_NOT_FOUND) {
           *err = tsci_os_io_err_at(dir_handle, subdir->dir->name,
-                                   TEK_SC_ERRC_am_io, errc,
-                                   TEK_SC_ERR_IO_TYPE_open);
+                                   TSC_STATUS_am_io, errc, TSC_IO_TYPE_open);
           return false;
         }
       } else {
@@ -110,8 +108,7 @@ static bool tscp_amjdel_process_dir(tsci_am_item_desc *_Nonnull item_desc,
         if (errc != TSCI_OS_ERR_FILE_NOT_FOUND &&
             errc != TSCI_OS_ERR_DIR_NOT_EMPTY) {
           *err = tsci_os_io_err_at(dir_handle, subdir->dir->name,
-                                   TEK_SC_ERRC_am_io, errc,
-                                   TEK_SC_ERR_IO_TYPE_delete);
+                                   TSC_STATUS_am_io, errc, TSC_IO_TYPE_delete);
           return false;
         }
       }
@@ -155,8 +152,8 @@ static int64_t tscp_amjdel_init_dir(const tek_sc_dd_dir *_Nonnull dir) {
 
 //===-- Internal function -------------------------------------------------===//
 
-tek_sc_err tsci_am_job_delete(tek_sc_am *am, tsci_am_item_desc *desc,
-                              tsci_am_job_ctx *ctx) {
+tsc_res tsci_am_job_delete(tek_sc_am *am, tsci_am_item_desc *desc,
+                           tsci_am_job_ctx *ctx) {
   auto const root_delta_dir = ctx->delta.dirs;
   // Setup progress and notify update handler
   auto const job = &desc->desc.job;
@@ -169,27 +166,26 @@ tek_sc_err tsci_am_job_delete(tek_sc_am *am, tsci_am_item_desc *desc,
                 TEK_SC_AM_UPD_TYPE_stage | TEK_SC_AM_UPD_TYPE_progress);
     if (atomic_load_explicit(&job->state, memory_order_relaxed) ==
         TEK_SC_AM_JOB_STATE_pause_pending) {
-      return tsc_err_basic(TEK_SC_ERRC_paused);
+      return tsc_mkres_basic(TSC_STATUS_paused);
     }
   }
   // Open/set item's root installation directory handle
-  tek_sc_os_handle root_handle;
+  tsc_os_handle root_handle;
   auto const ws_item_id = desc->desc.id.ws_item_id;
   if (ws_item_id) {
-    tek_sc_os_char dir_name[21];
+    tsc_os_char dir_name[21];
     TSCI_OS_SNPRINTF(dir_name, sizeof dir_name / sizeof *dir_name,
-                     TEK_SC_OS_STR("%" PRIu64), ws_item_id);
+                     TSC_OS_STR("%" PRIu64), ws_item_id);
     root_handle = tsci_os_dir_create_at(am->ws_dir_handle, dir_name);
     if (root_handle == TSCI_OS_INVALID_HANDLE) {
-      return tsci_os_io_err_at(am->ws_dir_handle, dir_name, TEK_SC_ERRC_am_io,
-                               tsci_os_get_last_error(),
-                               TEK_SC_ERR_IO_TYPE_open);
+      return tsci_os_io_err_at(am->ws_dir_handle, dir_name, TSC_STATUS_am_io,
+                               tsci_os_get_last_error(), TSC_IO_TYPE_open);
     }
   } else {
     root_handle = am->inst_dir_handle;
   }
   // Run deletion
-  auto res = tsc_err_ok();
+  auto res = tsc_mkres_ok();
   tscp_amjdel_process_dir(desc, root_delta_dir, root_handle, &res);
   // Cleanup
   if (ws_item_id) {

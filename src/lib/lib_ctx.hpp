@@ -17,8 +17,8 @@
 
 #include "tek-steamclient/base.h"
 
-#include "config.h" // IWYU pragma: keep
-#include "tek-steamclient/error.h" // IWYU pragma: keep
+#include "config.h"              // IWYU pragma: keep
+#include "tek-steamclient/res.h" // IWYU pragma: keep
 #include "tek/steamclient/cm/msg_payloads/os_type.pb.h"
 #include "ws_conn.hpp"
 

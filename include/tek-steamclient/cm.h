@@ -16,7 +16,7 @@
 #pragma once
 
 #include "base.h"
-#include "error.h"
+#include "res.h" // IWYU pragma: keep
 
 #include <stdint.h>
 #include <time.h>
@@ -242,7 +242,7 @@ struct tek_sc_cm_pics_entry {
   ///    after use.
   void *_Nullable data;
   /// Result codes for the product.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// PICS application info change entry.
@@ -296,7 +296,7 @@ struct tek_sc_cm_ws_item_details {
   /// ID of the application that the item belongs to.
   uint32_t app_id;
   /// Result codes for the item.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for authentication session callbacks.
@@ -319,7 +319,7 @@ struct tek_sc_cm_data_auth_polling {
   const char *_Nullable token;
   /// Result codes for the session, if @ref status is
   ///    @ref TEK_SC_CM_AUTH_STATUS_completed.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for CDN auth token requests and callbacks.
@@ -339,7 +339,7 @@ struct tek_sc_cm_data_cdn_auth_token {
   /// If @ref token is provided, timestamp indicating when it expires.
   time_t expires;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for depot decryption key requests and callbacks.
@@ -353,7 +353,7 @@ struct tek_sc_cm_data_depot_key {
   /// On success, decryption key for the depot.
   tsc_aes256_key key;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for depot patch info callbacks.
@@ -366,7 +366,7 @@ struct tek_sc_cm_data_dp_info {
   /// If @ref available is set, size of the patch file, in bytes.
   int64_t size;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for encrypted app ticket requests and callbacks.
@@ -382,7 +382,7 @@ struct tek_sc_cm_data_enc_app_ticket {
   ///    ticket, which stays valid during the callback and should not be freed.
   const void *_Nullable data;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for license list callbacks.
@@ -396,7 +396,7 @@ struct tek_sc_cm_data_lics {
   /// Number of entries pointed to by @ref entries.
   int num_entries;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for manifest request code requests and callbacks.
@@ -412,7 +412,7 @@ struct tek_sc_cm_data_mrc {
   /// On success, manifest request code value.
   uint64_t request_code;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for PICS access token and product info requests and callbacks.
@@ -434,7 +434,7 @@ struct tek_sc_cm_data_pics {
   /// General result codes for the response. Even on success, `result` fields of
   ///    individual entries may still indicate an error due to them being
   ///    processed separately.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for PICS changes callbacks.
@@ -451,7 +451,7 @@ struct tek_sc_cm_data_pics_changes {
   /// On success, current changenumber in PICS.
   uint32_t changenumber;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for SteamPipe server list callbacks.
@@ -464,7 +464,7 @@ struct tek_sc_cm_data_sp_servers {
   /// Number of entries pointed to by @ref entries.
   int num_entries;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for token renewal callbacks.
@@ -476,7 +476,7 @@ struct tek_sc_cm_data_renew_token {
   ///    should not be freed.
   const char *_Nullable new_token;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// Data for Steam Workshop requests and callbacks.
@@ -495,7 +495,7 @@ struct tek_sc_cm_data_ws {
   /// General result codes for the response. Even on success, `result` fields of
   ///    individual entries may still indicate an error due to them being
   ///    processed separately.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 //===-- Functions ---------------------------------------------------------===//
@@ -551,13 +551,13 @@ void tek_sc_cm_set_user_data(tek_sc_cm_client *_Nonnull client,
 ///    Pointer to the CM client instance to connect.
 /// @param connection_cb
 ///    Pointer to the function that will be called when connection attempt
-///    succeeds or errors. `data` will point to a @ref tek_sc_err indicating
+///    succeeds or errors. `data` will point to a @ref tsc_res indicating
 ///    the result.
 /// @param fetch_timeout_ms
 ///    Timeout for fetching the server list, in milliseconds.
 /// @param disconnection_cb
 ///    Pointer to the function that will be called after disconnection from the
-///    server. `data` will point to a @ref tek_sc_err indicating the
+///    server. `data` will point to a @ref tsc_res indicating the
 ///    disconnection reason.
 [[gnu::TSC_API, gnu::nonnull(1, 2, 4), gnu::access(read_write, 1),
   clang::callback(connection_cb, __, __, __)]]
@@ -648,13 +648,12 @@ void tek_sc_cm_auth_qr(tek_sc_cm_client *_Nonnull client,
 ///    Steam Guard confirmation type that the code belongs to.
 /// @param [in] code
 ///    Steam Guard code to submit, as a null-terminated UTF-8 string.
-/// @return A @ref tek_sc_err indicating the result of message send operation.
+/// @return A @ref tsc_res indicating the result of message send operation.
 [[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
   gnu::access(read_only, 3), gnu::null_terminated_string_arg(3)]]
-tek_sc_err
-tek_sc_cm_auth_submit_code(tek_sc_cm_client *_Nonnull client,
-                           tek_sc_cm_auth_confirmation_type code_type,
-                           const char *_Nonnull code);
+tsc_res tek_sc_cm_auth_submit_code(tek_sc_cm_client *_Nonnull client,
+                                   tek_sc_cm_auth_confirmation_type code_type,
+                                   const char *_Nonnull code);
 
 /// Attempt to renew Steam authentication token. If the token is renewed, new
 ///    one is returned, and @p token is invalidated. Steam may choose not to
@@ -707,7 +706,7 @@ void tek_sc_cm_get_enc_app_ticket(tek_sc_cm_client *_Nonnull client,
 ///    Steam authentication token, as a null-terminated UTF-8 string.
 /// @param cb
 ///    Pointer to the function that will be called when sign-in succeeds or
-///    times out. `data` will point to a @ref tek_sc_err indicating the result
+///    times out. `data` will point to a @ref tsc_res indicating the result
 ///    of the sign-in attempt.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.
@@ -724,7 +723,7 @@ void tek_sc_cm_sign_in(tek_sc_cm_client *_Nonnull client,
 ///    Pointer to the CM client instance to sign in.
 /// @param cb
 ///    Pointer to the function that will be called when sign-in succeeds or
-///    times out. `data` will point to a @ref tek_sc_err indicating the result
+///    times out. `data` will point to a @ref tsc_res indicating the result
 ///    of the sign-in attempt.
 /// @param timeout_ms
 ///    Timeout for the response message, in milliseconds.

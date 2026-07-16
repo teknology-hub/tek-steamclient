@@ -18,7 +18,7 @@
 #ifdef _WIN32
 // Windows-specific declarations
 
-#include "base.h" // IWYU pragma: keep
+#include "base.h"
 
 #ifdef TSC_IMPL
 // Include windows.h with API set reduced as much as possible
@@ -62,15 +62,15 @@
 #endif // def TSC_IMPL
 #include <windows.h>
 
-/// OS type for pathname characters.
-typedef WCHAR tek_sc_os_char;
+/// OS pathname character type.
+typedef WCHAR tsc_os_char;
 /// OS error code type.
-typedef DWORD tek_sc_os_errc;
-/// OS type for handles for files or other system resources.
-typedef _Null_unspecified HANDLE tek_sc_os_handle;
-/// @def TEK_SC_OS_STR
-/// Make a string literal for @ref tek_sc_os_char string.
-#define TEK_SC_OS_STR(str) L##str
+typedef DWORD tsc_os_errc;
+/// OS file/resource handle type.
+typedef _Null_unspecified HANDLE tsc_os_handle;
+/// @def TSC_OS_STR
+/// Make a string literal for @ref tsc_os_char string.
+#define TSC_OS_STR(str) L##str
 
 #ifndef TSC_STATIC
 
@@ -82,41 +82,27 @@ typedef _Null_unspecified HANDLE tek_sc_os_handle;
 /// @param [in] path
 ///    Path to the directory where a directory structure similar to Unix'
 ///    `/usr/locale` will be created at, as a null-terminated string.
-[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1),
-  gnu::null_terminated_string_arg(1)]]
-void tek_sc_load_locale(const tek_sc_os_char *_Nonnull path);
+[[gnu::TSC_API, gnu::nonnull(1), gnu::null_terminated_string_arg(1)]]
+void tsc_load_locale(const tsc_os_char *_Nonnull path);
 
 #endif // ndef TSC_STATIC
 
-#elifdef __linux__ // def _WIN32
-// Linux-specific declarations
+#elif defined(__linux__) || defined(__APPLE__) // def _WIN32
+// Linux/MacOS-specific declarations
 
-/// OS type for pathname characters.
-typedef char tek_sc_os_char;
+/// OS pathname character type.
+typedef char tsc_os_char;
 /// OS error code type.
-typedef int tek_sc_os_errc;
-/// OS type for handles for files or other system resources.
-typedef int tek_sc_os_handle;
-/// @def TEK_SC_OS_STR
-/// Make a string literal for @ref tek_sc_os_char string.
-#define TEK_SC_OS_STR(str) str
+typedef int tsc_os_errc;
+/// OS file/resource handle type.
+typedef int tsc_os_handle;
+/// @def TSC_OS_STR
+/// Make a string literal for @ref tsc_os_char string.
+#define TSC_OS_STR(str) str
 
-#elifdef __APPLE__ // def _WIN32 elifdef __linux__
-// MacOS-specific declarations
-
-/// OS type for pathname characters.
-typedef char tek_sc_os_char;
-/// OS error code type.
-typedef int tek_sc_os_errc;
-/// OS type for handles for files or other system resources.
-typedef int tek_sc_os_handle;
-/// @def TEK_SC_OS_STR
-/// Make a string literal for @ref tek_sc_os_char string.
-#define TEK_SC_OS_STR(str) str
-
-#else // def _WIN32 elifdef __linux__ elifdef __APPLE__
+#else // def _WIN32 elif defined(__linux__) || defined(__APPLE__)
 
 #error Unsupported target OS. Only Windows (_WIN32), Linux (__linux__) and \
   MacOS (__APPLE__) are supported.
 
-#endif // def _WIN32 elifdef __linux__ elifdef __APPLE__ else
+#endif // def _WIN32 elif defined(__linux__) || defined(__APPLE__) else

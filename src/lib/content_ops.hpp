@@ -1,6 +1,6 @@
 //===-- content_ops.hpp - operators for content types ---------------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -51,10 +51,10 @@ operator<=>(const tek_sc_dm_chunk &left,
 ///    The second string to compare.
 /// @return The result of three-way comparison of the strings.
 constexpr std::strong_ordering
-cmp_pstr(const tek_sc_os_char *_Nonnull left,
-         const tek_sc_os_char *_Nonnull right) noexcept {
-  return std::basic_string_view<tek_sc_os_char>{left} <=>
-         std::basic_string_view<tek_sc_os_char>{right};
+cmp_pstr(const tsc_os_char *_Nonnull left,
+         const tsc_os_char *_Nonnull right) noexcept {
+  return std::basic_string_view<tsc_os_char>{left} <=>
+         std::basic_string_view<tsc_os_char>{right};
 }
 
 /// Compare two depot manifest chunk entry pointers by `sha`, and by `offset`

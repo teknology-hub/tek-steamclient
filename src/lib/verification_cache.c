@@ -1,6 +1,6 @@
 //===-- verification_cache.c - verification cache API implementation ------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -22,7 +22,7 @@
 
 #include "common/error.h"
 #include "os.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "zlib_api.h"
 
 #include <stdatomic.h>
@@ -93,11 +93,10 @@ typedef enum tscp_svc_chunk tscp_svc_chunk;
 /// Create a verification cache deserialization error.
 ///
 /// @param errc Error code identifying failed operation.
-/// @return A @ref tek_sc_err for specified verification cache
+/// @return A @ref tsc_res for specified verification cache
 ///    deserialization error.
-[[gnu::const]]
-static inline tek_sc_err tscp_desvc_err(tek_sc_errc errc) {
-  return tsc_err_sub(TEK_SC_ERRC_vc_deserialize, errc);
+static inline tsc_res tscp_desvc_err(tsc_status errc) {
+  return tsc_mkres_sub(TSC_STATUS_vc_deserialize, errc);
 }
 
 //===-- Public functions --------------------------------------------------===//
@@ -178,22 +177,22 @@ int tek_sc_vc_serialize(const tek_sc_verification_cache *vcache, void *buf,
   return 0;
 }
 
-tek_sc_err tek_sc_vc_deserialize(const void *buf, int buf_size,
-                                 const tek_sc_depot_manifest *manifest,
-                                 tek_sc_verification_cache *vcache) {
+tsc_res tek_sc_vc_deserialize(const void *buf, int buf_size,
+                              const tek_sc_depot_manifest *manifest,
+                              tek_sc_verification_cache *vcache) {
   if (buf_size < (int)sizeof(tscp_svc_hdr)) {
-    return tscp_desvc_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desvc_err(TSC_STATUS_invalid_data);
   }
   const tscp_svc_hdr *const hdr = buf;
   // Verify CRC32
   if (hdr->crc != tsci_z_crc32(tsci_z_crc32(0, nullptr, 0),
                                buf + sizeof hdr->crc,
                                buf_size - sizeof hdr->crc)) {
-    return tscp_desvc_err(TEK_SC_ERRC_crc_mismatch);
+    return tscp_desvc_err(TSC_STATUS_crc_mismatch);
   }
   // Read header and get SVC array pointers
   if (hdr->manifest_id != manifest->id) {
-    return tscp_desvc_err(TEK_SC_ERRC_vc_manifest_mismatch);
+    return tscp_desvc_err(TSC_STATUS_vc_manifest_mismatch);
   }
   auto const svc_dirs = (const tscp_svc_dir *)(hdr + 1);
   auto const svc_files = (const tscp_svc_file *)(svc_dirs + manifest->num_dirs);
@@ -201,7 +200,7 @@ tek_sc_err tek_sc_vc_deserialize(const void *buf, int buf_size,
       (const tscp_svc_chunk *)(svc_files + manifest->num_files);
   // Verify input buffer size and allocate the vcache buffer
   if (buf_size < ((const void *)(svc_chunks + manifest->num_chunks) - buf)) {
-    return tscp_desvc_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desvc_err(TSC_STATUS_invalid_data);
   }
   tek_sc_vc_dir *const dirs =
       malloc(sizeof *vcache->dirs * manifest->num_dirs +
@@ -249,7 +248,7 @@ tek_sc_err tek_sc_vc_deserialize(const void *buf, int buf_size,
   }
   *vcache = (tek_sc_verification_cache){
       .manifest = manifest, .chunks = chunks, .files = files, .dirs = dirs};
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 void tek_sc_vc_free(tek_sc_verification_cache *vcache) {

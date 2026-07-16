@@ -1,6 +1,6 @@
 //===-- os_windows.c - Windows OS functions implementation ----------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -17,6 +17,7 @@
 #include "common.h"
 #include "config.h" // IWYU pragma: keep
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 
 #ifdef TSCB_GETTEXT
 #include <libintl.h>
@@ -270,7 +271,7 @@ void tscl_os_win_setup(void) {
   libintl_wbindtextdomain("tek-steamclient", buf);
 free_buf:
 #else  // def TSC_STATIC
-  tek_sc_load_locale(buf);
+  tsc_load_locale(buf);
   // Text domains are set per-module, need to do it here as well to localize
   //    tek-sc-cli messages
   libintl_wbindtextdomain("tek-steamclient", buf);
@@ -287,9 +288,9 @@ skip_loc:
   }
 }
 
-void tscl_os_close_handle(tek_sc_os_handle handle) { NtClose(handle); }
+void tscl_os_close_handle(tsc_os_handle handle) { NtClose(handle); }
 
-tek_sc_os_char *tscl_os_get_cwd(void) {
+tsc_os_char *tscl_os_get_cwd(void) {
   auto const buf_len = GetCurrentDirectoryW(0, nullptr);
   if (!buf_len) {
     return nullptr;
@@ -304,7 +305,7 @@ tek_sc_os_char *tscl_os_get_cwd(void) {
   return buf;
 }
 
-int64_t tscl_os_get_disk_free_space(const tek_sc_os_char *path) {
+int64_t tscl_os_get_disk_free_space(const tsc_os_char *path) {
   ULARGE_INTEGER sz;
   if (GetDiskFreeSpaceExW(path, &sz, nullptr, nullptr)) {
     return sz.QuadPart;
@@ -313,7 +314,7 @@ int64_t tscl_os_get_disk_free_space(const tek_sc_os_char *path) {
   }
 }
 
-char *tscl_os_get_err_msg(tek_sc_os_errc errc) {
+char *tscl_os_get_err_msg(tsc_os_errc errc) {
   LPWSTR msg;
   auto const res = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER |
                                       FORMAT_MESSAGE_IGNORE_INSERTS |
@@ -340,7 +341,7 @@ char *tscl_os_get_err_msg(tek_sc_os_errc errc) {
   return buf;
 }
 
-tek_sc_os_errc tscl_os_get_last_error(void) { return GetLastError(); }
+tsc_os_errc tscl_os_get_last_error(void) { return GetLastError(); }
 
 uint64_t tscl_os_get_ticks(void) { return GetTickCount64(); }
 
@@ -356,71 +357,54 @@ void tscl_os_unreg_sig_handler(void) {
 
 //===-- I/O functions -----------------------------------------------------===//
 
-tek_sc_err tscl_os_io_err(tek_sc_os_handle handle, tek_sc_errc prim,
-                          tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
+tsc_res tscl_os_io_err(tsc_os_handle handle, tsc_status prim, tsc_os_errc errc,
+                       tsc_io_type io_type) {
   auto const path_len =
       GetFinalPathNameByHandleW(handle, nullptr, 0, FILE_NAME_NORMALIZED);
-  char *buf = nullptr;
-  if (path_len) {
-    const LPWSTR path = malloc(path_len * sizeof *path);
-    if (path) {
-      if (GetFinalPathNameByHandleW(handle, path, path_len,
-                                    FILE_NAME_NORMALIZED)) {
-        const int buf_size = WideCharToMultiByte(
-            CP_UTF8, 0, path + 4, path_len - 4, nullptr, 0, nullptr, nullptr);
-        buf = malloc(buf_size);
-        if (buf) {
-          WideCharToMultiByte(CP_UTF8, 0, path + 4, path_len - 4, buf, buf_size,
-                              nullptr, nullptr);
-        }
-      }
-      free(path);
+  tsc_res *inner = malloc(sizeof *inner + path_len * sizeof(WCHAR));
+  if (inner) {
+    auto path_buf = (LPWSTR)&inner[1];
+    if (path_len && !GetFinalPathNameByHandleW(handle, path_buf, path_len,
+                                               FILE_NAME_NORMALIZED)) {
+      path_buf = nullptr;
     }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
-tek_sc_err tscl_os_io_err_at(tek_sc_os_handle parent_dir_handle,
-                             const tek_sc_os_char *name, tek_sc_errc prim,
-                             tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
+tsc_res tscl_os_io_err_at(tsc_os_handle parent_dir_handle,
+                          const tsc_os_char *name, tsc_status prim,
+                          tsc_os_errc errc, tsc_io_type io_type) {
   auto const dir_path_len = GetFinalPathNameByHandleW(
       parent_dir_handle, nullptr, 0, FILE_NAME_NORMALIZED);
-  char *buf = nullptr;
-  if (dir_path_len) {
-    const LPWSTR dir_path = malloc(dir_path_len * sizeof *dir_path);
-    if (dir_path) {
-      if (GetFinalPathNameByHandleW(parent_dir_handle, dir_path, dir_path_len,
-                                    FILE_NAME_NORMALIZED)) {
-        const int dir_path8_size =
-            WideCharToMultiByte(CP_UTF8, 0, dir_path + 4, dir_path_len - 4,
-                                nullptr, 0, nullptr, nullptr);
-        const int name8_size = WideCharToMultiByte(
-            CP_UTF8, 0, name, -1, nullptr, 0, nullptr, nullptr);
-        buf = malloc(dir_path8_size + name8_size);
-        if (buf) {
-          WideCharToMultiByte(CP_UTF8, 0, dir_path + 4, dir_path_len - 5, buf,
-                              dir_path8_size, nullptr, nullptr);
-          buf[dir_path8_size - 1] = '\\';
-          WideCharToMultiByte(CP_UTF8, 0, name, -1, &buf[dir_path8_size],
-                              name8_size, nullptr, nullptr);
-        }
-      }
-      free(dir_path);
+  auto const name_size = (wcslen(name) + 1) * sizeof *name;
+  tsc_res *inner =
+      malloc(sizeof *inner + dir_path_len * sizeof(WCHAR) + name_size);
+  if (inner) {
+    auto path_buf = (LPWSTR)&inner[1];
+    if (dir_path_len &&
+        GetFinalPathNameByHandleW(parent_dir_handle, path_buf, dir_path_len,
+                                  FILE_NAME_NORMALIZED)) {
+      memcpy(&path_buf[dir_path_len], name, name_size);
+    } else {
+      path_buf = nullptr;
     }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
-tek_sc_os_handle tscl_os_file_open_at(tek_sc_os_handle parent_dir_handle,
-                                      const tek_sc_os_char *name) {
+tsc_os_handle tscl_os_file_open_at(tsc_os_handle parent_dir_handle,
+                                   const tsc_os_char *name) {
   const USHORT name_size = wcslen(name) * sizeof *name;
   IO_STATUS_BLOCK isb;
   HANDLE handle;
@@ -443,7 +427,7 @@ tek_sc_os_handle tscl_os_file_open_at(tek_sc_os_handle parent_dir_handle,
   return INVALID_HANDLE_VALUE;
 }
 
-bool tscl_os_file_read(tek_sc_os_handle handle, void *buf, size_t n) {
+bool tscl_os_file_read(tsc_os_handle handle, void *buf, size_t n) {
   for (IO_STATUS_BLOCK isb;;) {
     auto const status = NtReadFile(handle, nullptr, nullptr, nullptr, &isb, buf,
                                    n, nullptr, nullptr);
@@ -463,7 +447,7 @@ bool tscl_os_file_read(tek_sc_os_handle handle, void *buf, size_t n) {
   }
 }
 
-size_t tscl_os_file_get_size(tek_sc_os_handle handle) {
+size_t tscl_os_file_get_size(tsc_os_handle handle) {
   IO_STATUS_BLOCK isb;
   FILE_STANDARD_INFORMATION info;
   auto const status = NtQueryInformationFile(handle, &isb, &info, sizeof info,
@@ -502,20 +486,20 @@ void tscl_os_futex_wake(_Atomic(uint32_t) *addr) { WakeByAddressAll(addr); }
 
 //===-- OS string functions -----------------------------------------------===//
 
-bool tscl_os_fgets(tek_sc_os_char *str, int size) {
+bool tscl_os_fgets(tsc_os_char *str, int size) {
   return fgetws(str, size, stdin) != nullptr;
 }
 
-tek_sc_os_char *tscl_os_strchr(tek_sc_os_char *str, tek_sc_os_char c) {
+tsc_os_char *tscl_os_strchr(tsc_os_char *str, tsc_os_char c) {
   return wcschr(str, c);
 }
 
-tek_sc_os_char *tscl_os_strrchr(tek_sc_os_char *str, tek_sc_os_char c) {
+tsc_os_char *tscl_os_strrchr(tsc_os_char *str, tsc_os_char c) {
   return wcsrchr(str, c);
 }
 
-int tscl_os_strcmp(const tek_sc_os_char *restrict left,
-                   const tek_sc_os_char *restrict right) {
+int tscl_os_strcmp(const tsc_os_char *restrict left,
+                   const tsc_os_char *restrict right) {
   return wcscmp(left, right);
 }
 
@@ -523,14 +507,14 @@ void tscl_os_strlcat_utf8(char *str, const char *src, size_t size) {
   strcat_s(str, size, src);
 }
 
-size_t tscl_os_strlen(const tek_sc_os_char *str) { return wcslen(str); }
+size_t tscl_os_strlen(const tsc_os_char *str) { return wcslen(str); }
 
-unsigned long long tscl_os_strtoull(const tek_sc_os_char *str,
-                                    const tek_sc_os_char **endptr) {
+unsigned long long tscl_os_strtoull(const tsc_os_char *str,
+                                    const tsc_os_char **endptr) {
   return wcstoull(str, (wchar_t **)endptr, 10);
 }
 
-char *tscl_os_str_to_utf8(const tek_sc_os_char *str) {
+char *tscl_os_str_to_utf8(const tsc_os_char *str) {
   auto const buf_size =
       WideCharToMultiByte(CP_UTF8, 0, str, -1, nullptr, 0, nullptr, nullptr);
   char *const buf = malloc(buf_size);

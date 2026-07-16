@@ -1,8 +1,8 @@
 hdrs = [
   'tek-steamclient/base.h',
   'tek-steamclient/cm.h',
-  'tek-steamclient/error.h',
-  'tek-steamclient/os.h'
+  'tek-steamclient/os.h',
+  'tek-steamclient/res.h'
 ]
 if get_option('s3_client')
   hdrs += 'tek-steamclient/s3c.h'

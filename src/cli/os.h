@@ -17,72 +17,75 @@
 #pragma once
 
 #include "tek-steamclient/base.h" // IWYU pragma: keep
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h> // IWYU pragma: keep
+#include <stdlib.h>
 
 //===-- OS-specific declarations ------------------------------------------===//
 
 #ifdef _WIN32
 
 /// @def TSCL_OS_PRI_str
-/// Format specifier for printing @ref tek_sc_os_char strings via printf family
+/// Format specifier for printing @ref tsc_os_char strings via printf family
 ///     of functions.
 #define TSCL_OS_PRI_str "S"
 /// @def TSCL_OS_INVALID_HANDLE
-/// Invalid value for @ref tek_sc_os_handle.
+/// Invalid value for @ref tsc_os_handle.
 #define TSCL_OS_INVALID_HANDLE INVALID_HANDLE_VALUE
 /// @def TSCL_OS_PATH_SEP_CHAR_STR
 /// Path separator character for current operating system as a string literal.
 #define TSCL_OS_PATH_SEP_CHAR_STR "\\"
 /// @def TSCL_OS_SNPRINTF
-/// snprintf-like function for @ref tek_sc_os_char string.
+/// snprintf-like function for @ref tsc_os_char string.
 #define TSCL_OS_SNPRINTF snwprintf
 
 #elif defined(__linux__) || defined(__APPLE__) // def _WIN32
 
 /// @def TSCL_OS_PRI_str
-/// Format specifier for printing @ref tek_sc_os_char strings via printf family
+/// Format specifier for printing @ref tsc_os_char strings via printf family
 ///     of functions.
 #define TSCL_OS_PRI_str "s"
 /// @def TSCL_OS_INVALID_HANDLE
-/// Invalid value for @ref tek_sc_os_handle.
+/// Invalid value for @ref tsc_os_handle.
 #define TSCL_OS_INVALID_HANDLE -1
 /// @def TSCL_OS_PATH_SEP_CHAR_STR
 /// Path separator character for current operating system as a string literal.
 #define TSCL_OS_PATH_SEP_CHAR_STR "/"
 /// @def TSCL_OS_SNPRINTF
-/// snprintf-like function for @ref tek_sc_os_char string.
+/// snprintf-like function for @ref tsc_os_char string.
 #define TSCL_OS_SNPRINTF snprintf
 
 #endif // def _WIN32 elif defined(__linux__) || defined(__APPLE__)
 
 //===-- Functions ---------------------------------------------------------===//
 
-/// Create a @ref tek_sc_err out of a @ref tek_sc_errc and a
-///    @ref tek_sc_os_errc.
+/// Create a @ref tsc_res out of a @ref tsc_status and a
+///    @ref tsc_os_errc.
 ///
 /// @param prim
 ///    Primary error code.
 /// @param errc
 ///    OS error code.
-/// @return A @ref tek_sc_err for specified error codes.
-[[gnu::nothrow, gnu::const]]
-static inline tek_sc_err tscl_err_os(tek_sc_errc prim, tek_sc_os_errc errc) {
+/// @return A @ref tsc_res for specified error codes.
+[[gnu::nothrow]]
+static inline tsc_res tscl_err_os(tsc_status prim, tsc_os_errc errc) {
+  tsc_res *inner = (tsc_res *)malloc(sizeof *inner);
+  if (inner) {
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = TSC_IO_TYPE_none}};
+  }
   return
 #ifdef __cplusplus
-      {.type = TEK_SC_ERR_TYPE_os,
-       .primary = prim,
-       .auxiliary = static_cast<int>(errc),
-       .extra = 0,
-       .uri = nullptr};
+      {.status{.type = TSC_RES_TYPE_status, .status = prim}, .inner = inner};
 #else  // def __cplusplus
-      (tek_sc_err){
-          .type = TEK_SC_ERR_TYPE_os, .primary = prim, .auxiliary = (int)errc};
+      (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                .inner = inner};
 #endif // def __cplusplus else
 }
 
@@ -99,8 +102,7 @@ void tscl_os_win_setup(void);
 /// @param handle
 ///    OS handle to close.
 [[gnu::visibility("internal"), gnu::fd_arg(1)]]
-void tscl_os_close_handle(
-    [[clang::release_handle("os")]] tek_sc_os_handle handle);
+void tscl_os_close_handle([[clang::release_handle("os")]] tsc_os_handle handle);
 
 /// Get current working directory.
 ///
@@ -108,7 +110,7 @@ void tscl_os_close_handle(
 ///    heap-allocated null-terminated string, or `nullptr` on failure. Use
 ///    @ref tscl_os_get_last_error to get the error code. The returned pointer
 ///    must be freed with `free` after use.
-[[gnu::visibility("internal")]] tek_sc_os_char *_Nullable tscl_os_get_cwd(void);
+[[gnu::visibility("internal")]] tsc_os_char *_Nullable tscl_os_get_cwd(void);
 
 /// Get the amount of free space on a disk containing specified pathname.
 ///
@@ -118,7 +120,7 @@ void tscl_os_close_handle(
 /// @return The amount of free space on the disk, in bytes, or `-1` on failure.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
-int64_t tscl_os_get_disk_free_space(const tek_sc_os_char *_Nonnull path);
+int64_t tscl_os_get_disk_free_space(const tsc_os_char *_Nonnull path);
 
 /// Get the message for specified error code.
 ///
@@ -127,13 +129,13 @@ int64_t tscl_os_get_disk_free_space(const tek_sc_os_char *_Nonnull path);
 /// @return Human-readable message for @p errc, as a heap-allocated
 ///    null-terminated UTF-8 string. It must be freed with `free` after use.
 [[gnu::visibility("internal"), gnu::returns_nonnull]]
-char *_Nonnull tscl_os_get_err_msg(tek_sc_os_errc errc);
+char *_Nonnull tscl_os_get_err_msg(tsc_os_errc errc);
 
 /// Get the last error code set by a system call.
 ///
 /// @return OS-specific error code.
 [[gnu::visibility("internal")]]
-tek_sc_os_errc tscl_os_get_last_error(void);
+tsc_os_errc tscl_os_get_last_error(void);
 
 /// Get the number of milliseconds passed since some point in the past, where
 ///    the point is guaranteed to be consistent during program runtime.
@@ -166,11 +168,10 @@ void tscl_os_unreg_sig_handler(void);
 ///    OS error code.
 /// @param io_type
 ///    Type of the I/O operation that failed.
-/// @return A @ref tek_sc_err describing the I/O error.
+/// @return A @ref tsc_res describing the I/O error.
 [[gnu::visibility("internal"), gnu::fd_arg(1)]]
-tek_sc_err tscl_os_io_err([[clang::use_handle("os")]] tek_sc_os_handle handle,
-                          tek_sc_errc prim, tek_sc_os_errc errc,
-                          tek_sc_err_io_type io_type);
+tsc_res tscl_os_io_err([[clang::use_handle("os")]] tsc_os_handle handle,
+                       tsc_status prim, tsc_os_errc errc, tsc_io_type io_type);
 
 /// Create an I/O error object for specified parent directory handle,
 ///     file/directory name, and OS error code.
@@ -186,13 +187,13 @@ tek_sc_err tscl_os_io_err([[clang::use_handle("os")]] tek_sc_os_handle handle,
 ///    OS error code.
 /// @param io_type
 ///    Type of the I/O operation that failed.
-/// @return A @ref tek_sc_err describing the I/O error.
+/// @return A @ref tsc_res describing the I/O error.
 [[gnu::visibility("internal"), gnu::nonnull(2), gnu::fd_arg(1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
-tek_sc_err tscl_os_io_err_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name, tek_sc_errc prim, tek_sc_os_errc errc,
-    tek_sc_err_io_type io_type);
+tsc_res
+tscl_os_io_err_at([[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+                  const tsc_os_char *_Nonnull name, tsc_status prim,
+                  tsc_os_errc errc, tsc_io_type io_type);
 
 /// Open a file at specified directory for reading.
 ///
@@ -207,9 +208,9 @@ tek_sc_err tscl_os_io_err_at(
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
   clang::acquire_handle("os")]]
-tek_sc_os_handle tscl_os_file_open_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+tsc_os_handle tscl_os_file_open_at(
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name);
 
 /// Read data from file. Exactly @p n bytes will be read.
 ///
@@ -223,7 +224,7 @@ tek_sc_os_handle tscl_os_file_open_at(
 ///    @ref tscl_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg_read(1), gnu::nonnull(2),
   gnu::access(write_only, 2, 3)]]
-bool tscl_os_file_read([[clang::use_handle("os")]] tek_sc_os_handle handle,
+bool tscl_os_file_read([[clang::use_handle("os")]] tsc_os_handle handle,
                        void *_Nonnull buf, size_t n);
 
 /// Get the size of file.
@@ -233,8 +234,7 @@ bool tscl_os_file_read([[clang::use_handle("os")]] tek_sc_os_handle handle,
 /// @return Size of the file in bytes, or `SIZE_MAX` if the function fails. Use
 ///    @ref tscl_os_get_last_error to get the error code.
 [[gnu::visibility("internal"), gnu::fd_arg_read(1)]]
-size_t
-tscl_os_file_get_size([[clang::use_handle("os")]] tek_sc_os_handle handle);
+size_t tscl_os_file_get_size([[clang::use_handle("os")]] tsc_os_handle handle);
 
 //===-- Virtual memory functions ------------------------------------------===//
 
@@ -290,7 +290,7 @@ void tscl_os_futex_wake(_Atomic(uint32_t) *_Nonnull addr);
 /// @return Value indicating whether the function succeeded.
 [[gnu::visibility("internal"), gnu::nonnull(1),
   gnu::access(write_only, 1, 2)]] bool
-tscl_os_fgets(tek_sc_os_char *_Nonnull str, int size);
+tscl_os_fgets(tsc_os_char *_Nonnull str, int size);
 
 /// Find the first occurrence of a character in an OS string.
 ///
@@ -302,8 +302,7 @@ tscl_os_fgets(tek_sc_os_char *_Nonnull str, int size);
 ///    otherwise `nullptr`.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
-tek_sc_os_char *_Nullable tscl_os_strchr(tek_sc_os_char *_Nonnull str,
-                                         tek_sc_os_char c);
+tsc_os_char *_Nullable tscl_os_strchr(tsc_os_char *_Nonnull str, tsc_os_char c);
 
 /// Find the last occurrence of a character in an OS string.
 ///
@@ -315,8 +314,8 @@ tek_sc_os_char *_Nullable tscl_os_strchr(tek_sc_os_char *_Nonnull str,
 ///    `nullptr`.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
-tek_sc_os_char *_Nullable tscl_os_strrchr(tek_sc_os_char *_Nonnull str,
-                                          tek_sc_os_char c);
+tsc_os_char *_Nullable tscl_os_strrchr(tsc_os_char *_Nonnull str,
+                                       tsc_os_char c);
 
 /// Three-way compare two null-terminated OS strings.
 ///
@@ -329,8 +328,8 @@ tek_sc_os_char *_Nullable tscl_os_strrchr(tek_sc_os_char *_Nonnull str,
 [[gnu::visibility("internal"), gnu::nonnull(1, 2), gnu::access(read_only, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(1),
   gnu::null_terminated_string_arg(2)]]
-int tscl_os_strcmp(const tek_sc_os_char *_Nonnull left,
-                   const tek_sc_os_char *_Nonnull right);
+int tscl_os_strcmp(const tsc_os_char *_Nonnull left,
+                   const tsc_os_char *_Nonnull right);
 
 /// Securely concatenate one null-terminated UTF-8 string to another.
 ///
@@ -353,7 +352,7 @@ void tscl_os_strlcat_utf8(char *_Nonnull str, const char *_Nonnull src,
 /// @return Length of @p str in OS characters.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
-size_t tscl_os_strlen(const tek_sc_os_char *_Nonnull str);
+size_t tscl_os_strlen(const tsc_os_char *_Nonnull str);
 
 /// Parse a null-terminated base 10 OS string into a number.
 ///
@@ -366,8 +365,8 @@ size_t tscl_os_strlen(const tek_sc_os_char *_Nonnull str);
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1), gnu::access(write_only, 2)]]
 unsigned long long
-tscl_os_strtoull(const tek_sc_os_char *_Nonnull str,
-                 const tek_sc_os_char *_Nonnull *_Nullable endptr);
+tscl_os_strtoull(const tsc_os_char *_Nonnull str,
+                 const tsc_os_char *_Nonnull *_Nullable endptr);
 
 /// Convert a null-terminated OS string to a UTF-8 heap-allocated
 ///    null-terminated string.
@@ -378,4 +377,4 @@ tscl_os_strtoull(const tek_sc_os_char *_Nonnull str,
 ///    must be freed with `free` after use.
 [[gnu::visibility("internal"), gnu::returns_nonnull, gnu::nonnull(1),
   gnu::access(read_only, 1), gnu::null_terminated_string_arg(1)]] char
-    *_Nonnull tscl_os_str_to_utf8(const tek_sc_os_char *_Nonnull str);
+    *_Nonnull tscl_os_str_to_utf8(const tsc_os_char *_Nonnull str);

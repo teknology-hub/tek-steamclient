@@ -19,7 +19,7 @@
 #include "config.h"
 #include "tek-steamclient/cache.h"
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "tek/steamclient/cm/emsg.pb.h"
 #include "tek/steamclient/cm/message_header.pb.h"
 #include "tek/steamclient/cm/msg_payloads/license_list.pb.h"
@@ -75,23 +75,25 @@ struct tsc_curl_ctx {
 /// @param errc
 ///    The error code indicating failed operation.
 /// @return A @ref tek_sc_cm_data_licenses for specified error code.
-static constexpr tek_sc_cm_data_lics lic_data_errc(tek_sc_errc errc) noexcept {
+static inline tek_sc_cm_data_lics lic_data_errc(tsc_status errc) noexcept {
   return {.entries{},
           .num_entries{},
-          .result{tsc_err_sub(TEK_SC_ERRC_cm_licenses, errc)}};
+          .result{tsc_mkres_sub(TSC_STATUS_cm_licenses, errc)}};
 }
 
-/// Create a @ref tek_sc_err for a libcurl-multi error code.
+/// Create a @ref tsc_res for a libcurl-multi error code.
 ///
 /// @param errc
 ///    The libcurl-multi error code to build error object for.
-/// @return A @ref tek_sc_err for specified error code.
-static constexpr tek_sc_err pi_err_curlm(CURLMcode errc) noexcept {
-  return {.type = TEK_SC_ERR_TYPE_curlm,
-          .primary = TEK_SC_ERRC_cm_product_info,
-          .auxiliary = errc,
-          .extra{},
-          .uri{}};
+/// @return A @ref tsc_res for specified error code.
+static inline tsc_res pi_err_curlm(CURLMcode errc) noexcept {
+  const auto inner{reinterpret_cast<tsc_res *>(std::malloc(sizeof(tsc_res)))};
+  if (inner) {
+    *inner = {.curlm = {.type = TSC_RES_TYPE_curlm, .errc = errc}, .inner{}};
+  }
+  return {.status = {.type = TSC_RES_TYPE_status,
+                     .status = TSC_STATUS_cm_product_info},
+          .inner = inner};
 }
 
 /// curl write data callback that copies downloaded data to the context
@@ -152,28 +154,28 @@ static void timeout_lics(uv_timer_t *_Nonnull timer) {
       }
     }
   });
-  auto data{lic_data_errc(TEK_SC_ERRC_cm_timeout)};
+  auto data{lic_data_errc(TSC_STATUS_cm_timeout)};
   entry.cb(&conn, &data, conn.user_data);
 }
 
 /// Handle a PICS access token response message timeout.
 static void timeout_pics_at(cm_conn &conn, msg_await_entry &entry) {
   reinterpret_cast<tek_sc_cm_data_pics *>(entry.inout_data)->result =
-      tsc_err_sub(TEK_SC_ERRC_cm_access_token, TEK_SC_ERRC_cm_timeout);
+      tsc_mkres_sub(TSC_STATUS_cm_access_token, TSC_STATUS_cm_timeout);
   entry.cb(&conn, entry.inout_data, conn.user_data);
 }
 
 /// Handle a PICS changes since response message timeout.
 static void timeout_pics_cs(cm_conn &conn, msg_await_entry &entry) {
   tek_sc_cm_data_pics_changes data;
-  data.result = tsc_err_sub(TEK_SC_ERRC_cm_changes, TEK_SC_ERRC_cm_timeout);
+  data.result = tsc_mkres_sub(TSC_STATUS_cm_changes, TSC_STATUS_cm_timeout);
   entry.cb(&conn, &data, conn.user_data);
 }
 
 /// Handle a PICS product info response message timeout.
 static void timeout_pics_pi(cm_conn &conn, msg_await_entry &entry) {
   reinterpret_cast<tek_sc_cm_data_pics *>(entry.inout_data)->result =
-      tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_cm_timeout);
+      tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_cm_timeout);
   entry.cb(&conn, entry.inout_data, conn.user_data);
 }
 
@@ -198,8 +200,8 @@ static bool handle_pat(cm_conn &conn, const MessageHeader &,
   auto &data_pics{*reinterpret_cast<tek_sc_cm_data_pics *>(inout_data)};
   msg_payloads::PicsAccessTokenResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    data_pics.result = tsc_err_sub(TEK_SC_ERRC_cm_access_token,
-                                   TEK_SC_ERRC_protobuf_deserialize);
+    data_pics.result = tsc_mkres_sub(TSC_STATUS_cm_access_token,
+                                     TSC_STATUS_protobuf_deserialize);
     cb(&conn, &data_pics, conn.user_data);
     return true;
   }
@@ -211,8 +213,7 @@ static bool handle_pat(cm_conn &conn, const MessageHeader &,
       // Store the token into the cache
       const auto app_id{app_token.app_id()};
       const auto token{app_token.access_token()};
-      tsc_cache_pat_add(&conn.ctx, 1, &app_id,
-                             &token);
+      tsc_cache_pat_add(&conn.ctx, 1, &app_id, &token);
     }
     const auto app{
         std::ranges::find(apps, app_token.app_id(), &tek_sc_cm_pics_entry::id)};
@@ -220,13 +221,13 @@ static bool handle_pat(cm_conn &conn, const MessageHeader &,
       continue;
     }
     app->access_token = app_token.access_token();
-    app->result = tsc_err_ok();
+    app->result = tsc_mkres_ok();
   }
   for (auto app_id : payload.denied_apps()) {
     const auto app{std::ranges::find(apps, app_id, &tek_sc_cm_pics_entry::id)};
     if (app != apps.end()) {
-      app->result = tsc_err_sub(TEK_SC_ERRC_cm_access_token,
-                                TEK_SC_ERRC_cm_access_token_denied);
+      app->result = tsc_mkres_sub(TSC_STATUS_cm_access_token,
+                                  TSC_STATUS_cm_access_token_denied);
     }
   }
   // Process package tokens
@@ -240,18 +241,18 @@ static bool handle_pat(cm_conn &conn, const MessageHeader &,
       continue;
     }
     package->access_token = package_token.access_token();
-    package->result = tsc_err_ok();
+    package->result = tsc_mkres_ok();
   }
   for (auto package_id : payload.denied_packages()) {
     const auto package{
         std::ranges::find(packages, package_id, &tek_sc_cm_pics_entry::id)};
     if (package != packages.end()) {
-      package->result = tsc_err_sub(TEK_SC_ERRC_cm_access_token,
-                                    TEK_SC_ERRC_cm_access_token_denied);
+      package->result = tsc_mkres_sub(TSC_STATUS_cm_access_token,
+                                      TSC_STATUS_cm_access_token_denied);
     }
   }
   // Report results via callback
-  data_pics.result = tsc_err_ok();
+  data_pics.result = tsc_mkres_ok();
   cb(&conn, &data_pics, conn.user_data);
   return true;
 }
@@ -276,7 +277,7 @@ static bool handle_pcs(cm_conn &conn, const MessageHeader &,
   tek_sc_cm_data_pics_changes data_pics_chngs;
   if (!payload.ParseFromArray(data, size)) {
     data_pics_chngs.result =
-        tsc_err_sub(TEK_SC_ERRC_cm_changes, TEK_SC_ERRC_protobuf_deserialize);
+        tsc_mkres_sub(TSC_STATUS_cm_changes, TSC_STATUS_protobuf_deserialize);
     cb(&conn, &data_pics_chngs, conn.user_data);
     return true;
   }
@@ -292,7 +293,7 @@ static bool handle_pcs(cm_conn &conn, const MessageHeader &,
                              ? -1
                              : payload.app_changes_size(),
                      .changenumber = payload.current_changenumber(),
-                     .result{tsc_err_ok()}};
+                     .result{tsc_mkres_ok()}};
   cb(&conn, &data_pics_chngs, conn.user_data);
   return true;
 }
@@ -319,8 +320,8 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
   auto &data_pics{*reinterpret_cast<tek_sc_cm_data_pics *>(inout_data)};
   msg_payloads::PicsProductInfoResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    data_pics.result = tsc_err_sub(TEK_SC_ERRC_cm_product_info,
-                                   TEK_SC_ERRC_protobuf_deserialize);
+    data_pics.result = tsc_mkres_sub(TSC_STATUS_cm_product_info,
+                                     TSC_STATUS_protobuf_deserialize);
     cb(&conn, &data_pics, conn.user_data);
     return true;
   }
@@ -336,8 +337,8 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
     }
     // Process the entry
     if (payload_app.missing_token()) {
-      app->result = tsc_err_sub(TEK_SC_ERRC_cm_product_info,
-                                TEK_SC_ERRC_cm_missing_token);
+      app->result = tsc_mkres_sub(TSC_STATUS_cm_product_info,
+                                  TSC_STATUS_cm_missing_token);
       continue;
     }
     app->data_size = payload_app.size();
@@ -348,17 +349,17 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
     app->data = std::malloc(payload_app.size());
     if (!app->data) {
       app->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
       continue;
     }
     std::memcpy(app->data, payload_app.buffer().data(), payload_app.size());
-    app->result = tsc_err_ok();
+    app->result = tsc_mkres_ok();
   }
   for (auto app_id : payload.unknown_app_ids()) {
     const auto app{std::ranges::find(apps, app_id, &tek_sc_cm_pics_entry::id)};
     if (app != apps.end()) {
-      app->result = tsc_err_sub(TEK_SC_ERRC_cm_product_info,
-                                TEK_SC_ERRC_cm_unknown_product);
+      app->result = tsc_mkres_sub(TSC_STATUS_cm_product_info,
+                                  TSC_STATUS_cm_unknown_product);
     }
   }
   // Process packages
@@ -374,8 +375,8 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
     }
     // Process the entry
     if (payload_package.missing_token()) {
-      package->result = tsc_err_sub(TEK_SC_ERRC_cm_product_info,
-                                    TEK_SC_ERRC_cm_missing_token);
+      package->result = tsc_mkres_sub(TSC_STATUS_cm_product_info,
+                                      TSC_STATUS_cm_missing_token);
       continue;
     }
     package->data_size = payload_package.size();
@@ -386,19 +387,19 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
     package->data = std::malloc(payload_package.size());
     if (!package->data) {
       package->result =
-          tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+          tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
       continue;
     }
     std::memcpy(package->data, payload_package.buffer().data(),
                 payload_package.size());
-    package->result = tsc_err_ok();
+    package->result = tsc_mkres_ok();
   }
   for (auto package_id : payload.unknown_package_ids()) {
     const auto package_entry{
         std::ranges::find(packages, package_id, &tek_sc_cm_pics_entry::id)};
     if (package_entry != packages.end()) {
-      package_entry->result = tsc_err_sub(TEK_SC_ERRC_cm_product_info,
-                                          TEK_SC_ERRC_cm_unknown_product);
+      package_entry->result = tsc_mkres_sub(TSC_STATUS_cm_product_info,
+                                            TSC_STATUS_cm_unknown_product);
     }
   }
   if (payload.response_pending()) {
@@ -419,19 +420,19 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
                     &tek_sc_cm_pics_entry::data_size))
           : 0};
   // Download buffers if any are stored on an HTTP host
-  tek_sc_err http_error;
+  tsc_res http_error;
   if (num_http) {
     const std::unique_ptr<CURLM, decltype(&curl_multi_cleanup)> curlm{
         curl_multi_init(), curl_multi_cleanup};
     if (!curlm) {
       http_error =
-          tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_curlm_init);
+          tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_curlm_init);
       goto http_err;
     }
     std::vector<tsc_curl_ctx> ctxs{num_http};
     if (std::ranges::any_of(ctxs, std::logical_not{}, &tsc_curl_ctx::curl)) {
       http_error =
-          tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_curle_init);
+          tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_curle_init);
       goto http_err;
     }
     for (auto &ctx : ctxs) {
@@ -554,7 +555,7 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
         entry.data = std::malloc(entry.data_size);
         if (!entry.data) {
           entry.result =
-              tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_mem_alloc);
+              tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_mem_alloc);
           continue;
         }
         // Inflate the data
@@ -573,10 +574,10 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
         if (res != Z_OK) {
           std::free(entry.data);
           entry.result =
-              tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_gzip);
+              tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_gzip);
           continue;
         }
-        entry.result = tsc_err_ok();
+        entry.result = tsc_mkres_ok();
       } else { // if (msg->data.result == CURLE_OK)
         ctx->buf.clear();
         entry.data = nullptr;
@@ -585,16 +586,20 @@ static bool handle_ppi(cm_conn &conn, const MessageHeader &,
         if (msg->data.result == CURLE_HTTP_RETURNED_ERROR) {
           curl_easy_getinfo(ctx->curl.get(), CURLINFO_RESPONSE_CODE, &status);
         }
-        const auto url_buf{
-            reinterpret_cast<char *>(std::malloc(ctx->url.length() + 1))};
-        if (url_buf) {
-          std::ranges::move(ctx->url.begin(), ctx->url.end() + 1, url_buf);
+        const auto inner{reinterpret_cast<tsc_res *>(
+            std::malloc(sizeof(tsc_res) + ctx->url.length() + 1))};
+        if (inner) {
+          const auto url_buf{reinterpret_cast<char *>(&inner[1])};
+          std::ranges::copy(ctx->url.cbegin(), ctx->url.cend() + 1, url_buf);
+          *inner = {.curle = {.type = TSC_RES_TYPE_curle,
+                              .errc = msg->data.result,
+                              .http_status = static_cast<int>(status),
+                              .url = url_buf},
+                    .inner{}};
         }
-        entry.result = {.type = TEK_SC_ERR_TYPE_curle,
-                        .primary = TEK_SC_ERRC_cm_product_info,
-                        .auxiliary = msg->data.result,
-                        .extra = static_cast<int>(status),
-                        .uri = url_buf};
+        entry.result = {.status = {.type = TSC_RES_TYPE_status,
+                                   .status = TSC_STATUS_cm_product_info},
+                        .inner = inner};
       } // if (msg->data.result == CURLE_OK) else
     } // for (curl messages)
   } // if (num_http)
@@ -616,7 +621,7 @@ http_err:
   }
 http_success:
   // Report results via callback
-  data_pics.result = tsc_err_ok();
+  data_pics.result = tsc_mkres_ok();
   cb(&conn, &data_pics, conn.user_data);
   return true;
 }
@@ -646,7 +651,7 @@ void cm_conn::handle_license_list(const void *data, int size) {
   // Report licenses via callbacks if any
   for (tek_sc_cm_data_lics data_lics{.entries = lics.get(),
                                      .num_entries = num_lics,
-                                     .result{tsc_err_ok()}};
+                                     .result{tsc_mkres_ok()}};
        auto &lic_entry : lics_a_entries) {
     lic_entry.cb(&*this, &data_lics, user_data);
   }
@@ -666,7 +671,7 @@ void tek_sc_cm_get_licenses(tek_sc_cm_client *client,
   auto &conn{client->conn};
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
-    auto data{lic_data_errc(TEK_SC_ERRC_cm_not_signed_in)};
+    auto data{lic_data_errc(TSC_STATUS_cm_not_signed_in)};
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -674,7 +679,7 @@ void tek_sc_cm_get_licenses(tek_sc_cm_client *client,
   if (conn.num_lics >= 0) {
     tek_sc_cm_data_lics data{.entries = conn.lics.get(),
                              .num_entries = conn.num_lics,
-                             .result{tsc_err_ok()}};
+                             .result{tsc_mkres_ok()}};
     lock.unlock();
     cb(&conn, &data, conn.user_data);
     return;
@@ -698,14 +703,14 @@ void tek_sc_cm_get_access_token(tek_sc_cm_client *client,
   auto &conn{client->conn};
   if (!data->num_app_entries && !data->num_package_entries) {
     // No-op
-    data->result = tsc_err_ok();
+    data->result = tsc_mkres_ok();
     cb(&conn, data, conn.user_data);
     return;
   }
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     data->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_access_token, TEK_SC_ERRC_cm_not_signed_in);
+        tsc_mkres_sub(TSC_STATUS_cm_access_token, TSC_STATUS_cm_not_signed_in);
     cb(&conn, data, conn.user_data);
     return;
   }
@@ -727,9 +732,9 @@ void tek_sc_cm_get_access_token(tek_sc_cm_client *client,
   // Send the request message
   const auto it{
       conn.setup_a_entry(job_id, handle_pat, cb, timeout_pics_at, data)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_access_token>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_access_token>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -747,14 +752,14 @@ void tek_sc_cm_get_product_info(tek_sc_cm_client *client,
   auto &conn{client->conn};
   if (!data->num_app_entries && !data->num_package_entries) {
     // No-op
-    data->result = tsc_err_ok();
+    data->result = tsc_mkres_ok();
     cb(&conn, data, conn.user_data);
     return;
   }
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     data->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_product_info, TEK_SC_ERRC_cm_not_signed_in);
+        tsc_mkres_sub(TSC_STATUS_cm_product_info, TSC_STATUS_cm_not_signed_in);
     cb(&conn, data, conn.user_data);
     return;
   }
@@ -784,9 +789,9 @@ void tek_sc_cm_get_product_info(tek_sc_cm_client *client,
   // Send the request message
   const auto it{
       conn.setup_a_entry(job_id, handle_ppi, cb, timeout_pics_pi, data)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_product_info>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_product_info>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -805,7 +810,7 @@ void tek_sc_cm_get_changes(tek_sc_cm_client *client, uint32_t changenumber,
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     tek_sc_cm_data_pics_changes data;
     data.result =
-        tsc_err_sub(TEK_SC_ERRC_cm_changes, TEK_SC_ERRC_cm_not_signed_in);
+        tsc_mkres_sub(TSC_STATUS_cm_changes, TSC_STATUS_cm_not_signed_in);
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -819,9 +824,9 @@ void tek_sc_cm_get_changes(tek_sc_cm_client *client, uint32_t changenumber,
   msg.payload.set_send_package_info_changes(false);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_pcs, cb, timeout_pics_cs)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_changes>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_changes>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};

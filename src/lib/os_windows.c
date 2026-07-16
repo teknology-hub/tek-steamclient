@@ -1,6 +1,6 @@
 //===-- os_windows.c - Windows OS functions implementation ----------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -18,8 +18,8 @@
 #include "config.h"               // IWYU pragma: keep
 #include "tek-steamclient/base.h" // IWYU pragma: keep
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 
 #include <ioringapi.h>
 #if !defined(TSC_STATIC) && defined(TSCB_GETTEXT)
@@ -216,44 +216,33 @@ tscp_nt_open_file([[clang::use_handle("os")]] HANDLE parent_dir_handle,
 ///    OS error code.
 /// @param io_type
 ///    Type of the I/O operation that failed.
-/// @return A @ref tek_sc_err describing the I/O error.
+/// @return A @ref tsc_res describing the I/O error.
 [[gnu::nonnull(2), gnu::access(read_only, 2)]]
-static tek_sc_err
+static tsc_res
 tscp_os_io_err_at([[clang::use_handle("os")]] HANDLE parent_dir_handle,
-                  const UNICODE_STRING *_Nonnull name, tek_sc_errc prim,
-                  tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
+                  const UNICODE_STRING *_Nonnull name, tsc_status prim,
+                  tsc_os_errc errc, tsc_io_type io_type) {
   auto const dir_path_len = GetFinalPathNameByHandleW(
       parent_dir_handle, nullptr, 0, FILE_NAME_NORMALIZED);
-  char *buf = nullptr;
-  if (dir_path_len) {
-    const LPWSTR dir_path = malloc(dir_path_len * sizeof *dir_path);
-    if (dir_path) {
-      if (GetFinalPathNameByHandleW(parent_dir_handle, dir_path, dir_path_len,
-                                    FILE_NAME_NORMALIZED)) {
-        const int dir_path8_len =
-            WideCharToMultiByte(CP_UTF8, 0, dir_path + 4, dir_path_len - 4,
-                                nullptr, 0, nullptr, nullptr);
-        const int name_len = name->Length / sizeof *name->Buffer;
-        const int name8_len = WideCharToMultiByte(
-            CP_UTF8, 0, name->Buffer, name_len, nullptr, 0, nullptr, nullptr);
-        buf = malloc(dir_path_len + name8_len + 1);
-        if (buf) {
-          WideCharToMultiByte(CP_UTF8, 0, dir_path + 4, dir_path_len - 5, buf,
-                              dir_path8_len, nullptr, nullptr);
-          buf[dir_path8_len - 1] = '\\';
-          WideCharToMultiByte(CP_UTF8, 0, name->Buffer, name_len,
-                              &buf[dir_path8_len], name8_len, nullptr, nullptr);
-          buf[dir_path8_len + name8_len] = '\0';
-        }
-      }
-      free(dir_path);
+  tsc_res *inner =
+      malloc(sizeof *inner + (dir_path_len + 1) * sizeof(WCHAR) + name->Length);
+  if (inner) {
+    auto path_buf = (LPWSTR)&inner[1];
+    if (dir_path_len &&
+        GetFinalPathNameByHandleW(parent_dir_handle, path_buf, dir_path_len,
+                                  FILE_NAME_NORMALIZED)) {
+      memcpy(&path_buf[dir_path_len], name->Buffer, name->Length);
+      path_buf[dir_path_len + name->Length / sizeof *path_buf] = L'\0';
+    } else {
+      path_buf = nullptr;
     }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
 /// Recursively delete subdirectory of specified directory.
@@ -268,11 +257,11 @@ tscp_os_io_err_at([[clang::use_handle("os")]] HANDLE parent_dir_handle,
 /// @param [in, out] buf
 ///    Pointer to the buffer to read file list into. Assumed to have the size
 ///    of 4 KiB.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::nonnull(2, 4), gnu::access(read_only, 2), gnu::access(read_write, 4)]]
-static tek_sc_err
+static tsc_res
 tscp_os_del_dir([[clang::use_handle("os")]] HANDLE parent_dir_handle,
-                UNICODE_STRING *_Nonnull name, tek_sc_errc errc,
+                UNICODE_STRING *_Nonnull name, tsc_status errc,
                 void *_Nonnull buf) {
   OBJECT_ATTRIBUTES attrs = {.Length = sizeof attrs,
                              .RootDirectory = parent_dir_handle,
@@ -287,16 +276,16 @@ tscp_os_del_dir([[clang::use_handle("os")]] HANDLE parent_dir_handle,
           FILE_DELETE_ON_CLOSE);
   if (!NT_SUCCESS(status)) {
     return status == STATUS_OBJECT_NAME_NOT_FOUND
-               ? tsc_err_ok()
+               ? tsc_mkres_ok()
                : tscp_os_io_err_at(parent_dir_handle, name, errc,
                                    RtlNtStatusToDosError(status),
-                                   TEK_SC_ERR_IO_TYPE_delete);
+                                   TSC_IO_TYPE_delete);
   }
   UNICODE_STRING name_str;
   attrs.RootDirectory = handle;
   attrs.ObjectName = &name_str;
   void *child_buf = nullptr;
-  auto res = tsc_err_ok();
+  auto res = tsc_mkres_ok();
   for (;;) {
     status = NtQueryDirectoryFile(handle, nullptr, nullptr, nullptr, &isb, buf,
                                   0x1000, FileDirectoryInformation, FALSE,
@@ -306,7 +295,7 @@ tscp_os_del_dir([[clang::use_handle("os")]] HANDLE parent_dir_handle,
         break;
       }
       res = tsci_os_io_err(handle, errc, RtlNtStatusToDosError(status),
-                           TEK_SC_ERR_IO_TYPE_read);
+                           TSC_IO_TYPE_read);
       break;
     }
     for (FILE_DIRECTORY_INFORMATION *ent = buf;;) {
@@ -327,12 +316,12 @@ tscp_os_del_dir([[clang::use_handle("os")]] HANDLE parent_dir_handle,
         if (!child_buf) {
           child_buf = malloc(0x1000);
           if (!child_buf) {
-            res = tsc_err_sub(errc, TEK_SC_ERRC_mem_alloc);
+            res = tsc_mkres_sub(errc, TSC_STATUS_mem_alloc);
             break;
           }
         }
         res = tscp_os_del_dir(handle, &name_str, errc, child_buf);
-        if (!tek_sc_err_success(&res)) {
+        if (!tsc_res_ok(&res)) {
           break;
         }
       } else {
@@ -343,7 +332,7 @@ tscp_os_del_dir([[clang::use_handle("os")]] HANDLE parent_dir_handle,
         if (!NT_SUCCESS(status)) {
           res = tscp_os_io_err_at(handle, &name_str, errc,
                                   RtlNtStatusToDosError(status),
-                                  TEK_SC_ERR_IO_TYPE_delete);
+                                  TSC_IO_TYPE_delete);
           break;
         }
         NtClose(file_handle);
@@ -366,9 +355,9 @@ tscp_os_del_dir([[clang::use_handle("os")]] HANDLE parent_dir_handle,
 
 //===-- General functions -------------------------------------------------===//
 
-void tsci_os_close_handle(tek_sc_os_handle handle) { NtClose(handle); }
+void tsci_os_close_handle(tsc_os_handle handle) { NtClose(handle); }
 
-tek_sc_os_char *tsci_os_get_cache_dir(void) {
+tsc_os_char *tsci_os_get_cache_dir(void) {
   PWSTR path;
   if (SHGetKnownFolderPath(&FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr,
                            &path) != S_OK) {
@@ -379,7 +368,7 @@ tek_sc_os_char *tsci_os_get_cache_dir(void) {
   return buf;
 }
 
-char *tsci_os_get_err_msg(tek_sc_os_errc errc) {
+char *tsci_os_get_err_msg(tsc_os_errc errc) {
   LPWSTR msg;
   auto res = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER |
                                 FORMAT_MESSAGE_IGNORE_INSERTS |
@@ -411,7 +400,7 @@ char *tsci_os_get_err_msg(tek_sc_os_errc errc) {
   return buf;
 }
 
-tek_sc_os_errc tsci_os_get_last_error(void) { return GetLastError(); }
+tsc_os_errc tsci_os_get_last_error(void) { return GetLastError(); }
 
 int tsci_os_get_nproc(void) {
   SYSTEM_INFO info;
@@ -437,7 +426,7 @@ time_t tsci_os_get_process_start_time(void) {
   return creation_time / 10000000 - 11644473600;
 }
 
-void tsci_os_set_thread_name(const tek_sc_os_char *name) {
+void tsci_os_set_thread_name(const tsc_os_char *name) {
   const USHORT name_size = wcslen(name) * sizeof *name;
   NtSetInformationThread(
       GetCurrentThread(), ThreadNameInformation,
@@ -449,71 +438,39 @@ void tsci_os_set_thread_name(const tek_sc_os_char *name) {
 
 //===-- I/O functions -----------------------------------------------------===//
 
-tek_sc_err tsci_os_io_err(tek_sc_os_handle handle, tek_sc_errc prim,
-                          tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
+tsc_res tsci_os_io_err(tsc_os_handle handle, tsc_status prim, tsc_os_errc errc,
+                       tsc_io_type io_type) {
   auto const path_len =
       GetFinalPathNameByHandleW(handle, nullptr, 0, FILE_NAME_NORMALIZED);
-  char *buf = nullptr;
-  if (path_len) {
-    const LPWSTR path = malloc(path_len * sizeof *path);
-    if (path) {
-      if (GetFinalPathNameByHandleW(handle, path, path_len,
-                                    FILE_NAME_NORMALIZED)) {
-        const int buf_size = WideCharToMultiByte(
-            CP_UTF8, 0, path + 4, path_len - 4, nullptr, 0, nullptr, nullptr);
-        buf = malloc(buf_size);
-        if (buf) {
-          WideCharToMultiByte(CP_UTF8, 0, path + 4, path_len - 4, buf, buf_size,
-                              nullptr, nullptr);
-        }
-      }
-      free(path);
+  tsc_res *inner = malloc(sizeof *inner + path_len * sizeof(WCHAR));
+  if (inner) {
+    auto path_buf = (LPWSTR)&inner[1];
+    if (path_len && !GetFinalPathNameByHandleW(handle, path_buf, path_len,
+                                               FILE_NAME_NORMALIZED)) {
+      path_buf = nullptr;
     }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
-tek_sc_err tsci_os_io_err_at(tek_sc_os_handle parent_dir_handle,
-                             const tek_sc_os_char *name, tek_sc_errc prim,
-                             tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
-  auto const dir_path_len = GetFinalPathNameByHandleW(
-      parent_dir_handle, nullptr, 0, FILE_NAME_NORMALIZED);
-  char *buf = nullptr;
-  if (dir_path_len) {
-    const LPWSTR dir_path = malloc(dir_path_len * sizeof *dir_path);
-    if (dir_path) {
-      if (GetFinalPathNameByHandleW(parent_dir_handle, dir_path, dir_path_len,
-                                    FILE_NAME_NORMALIZED)) {
-        const int dir_path8_size =
-            WideCharToMultiByte(CP_UTF8, 0, dir_path + 4, dir_path_len - 4,
-                                nullptr, 0, nullptr, nullptr);
-        const int name8_size = WideCharToMultiByte(
-            CP_UTF8, 0, name, -1, nullptr, 0, nullptr, nullptr);
-        buf = malloc(dir_path8_size + name8_size);
-        if (buf) {
-          WideCharToMultiByte(CP_UTF8, 0, dir_path + 4, dir_path_len - 5, buf,
-                              dir_path8_size, nullptr, nullptr);
-          buf[dir_path8_size - 1] = '\\';
-          WideCharToMultiByte(CP_UTF8, 0, name, -1, &buf[dir_path8_size],
-                              name8_size, nullptr, nullptr);
-        }
-      }
-      free(dir_path);
-    }
-  }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+tsc_res tsci_os_io_err_at(tsc_os_handle parent_dir_handle,
+                          const tsc_os_char *name, tsc_status prim,
+                          tsc_os_errc errc, tsc_io_type io_type) {
+  const USHORT name_size = wcslen(name) * sizeof *name;
+  return tscp_os_io_err_at(parent_dir_handle,
+                           &(const UNICODE_STRING){.Length = name_size,
+                                                   .MaximumLength = name_size,
+                                                   .Buffer = (PWSTR)name},
+                           prim, errc, io_type);
 }
 
-tek_sc_os_errc tsci_os_path_exists_at(tek_sc_os_handle parent_dir_handle,
-                                      const tek_sc_os_char *name) {
+tsc_os_errc tsci_os_path_exists_at(tsc_os_handle parent_dir_handle,
+                                   const tsc_os_char *name) {
   const USHORT name_size = wcslen(name) * sizeof *name;
   FILE_BASIC_INFORMATION info;
   auto const status = NtQueryAttributesFile(
@@ -530,7 +487,7 @@ tek_sc_os_errc tsci_os_path_exists_at(tek_sc_os_handle parent_dir_handle,
 
 //===--- Diectory create/open ---------------------------------------------===//
 
-tek_sc_os_handle tsci_os_dir_create(const tek_sc_os_char *path) {
+tsc_os_handle tsci_os_dir_create(const tsc_os_char *path) {
   UNICODE_STRING path_str;
   if (!RtlDosPathNameToNtPathName_U(path, &path_str, nullptr, nullptr)) {
     SetLastError(ERROR_BAD_PATHNAME);
@@ -553,24 +510,23 @@ tek_sc_os_handle tsci_os_dir_create(const tek_sc_os_char *path) {
   return INVALID_HANDLE_VALUE;
 }
 
-tek_sc_os_handle tsci_os_dir_create_at(tek_sc_os_handle parent_dir_handle,
-                                       const tek_sc_os_char *name) {
+tsc_os_handle tsci_os_dir_create_at(tsc_os_handle parent_dir_handle,
+                                    const tsc_os_char *name) {
   return tscp_nt_create_file(parent_dir_handle, name, FILE_TRAVERSE,
                              FILE_ATTRIBUTE_DIRECTORY, FILE_SHARE_VALID_FLAGS,
                              FILE_OPEN_IF, FILE_DIRECTORY_FILE);
 }
 
-tek_sc_os_handle tsci_os_dir_open_at(tek_sc_os_handle parent_dir_handle,
-                                     const tek_sc_os_char *name) {
+tsc_os_handle tsci_os_dir_open_at(tsc_os_handle parent_dir_handle,
+                                  const tsc_os_char *name) {
   return tscp_nt_open_file(parent_dir_handle, name, FILE_TRAVERSE,
                            FILE_SHARE_VALID_FLAGS, FILE_DIRECTORY_FILE);
 }
 
 //===--- Directory move/delete --------------------------------------------===//
 
-bool tsci_os_dir_move(tek_sc_os_handle src_dir_handle,
-                      tek_sc_os_handle tgt_dir_handle,
-                      const tek_sc_os_char *name) {
+bool tsci_os_dir_move(tsc_os_handle src_dir_handle,
+                      tsc_os_handle tgt_dir_handle, const tsc_os_char *name) {
   const USHORT name_size = wcslen(name) * sizeof *name;
   IO_STATUS_BLOCK isb;
   HANDLE handle;
@@ -610,8 +566,8 @@ bool tsci_os_dir_move(tek_sc_os_handle src_dir_handle,
   return false;
 }
 
-bool tsci_os_dir_delete_at(tek_sc_os_handle parent_dir_handle,
-                           const tek_sc_os_char *name) {
+bool tsci_os_dir_delete_at(tsc_os_handle parent_dir_handle,
+                           const tsc_os_char *name) {
   auto const handle =
       tscp_nt_open_file(parent_dir_handle, name, DELETE, FILE_SHARE_VALID_FLAGS,
                         FILE_DIRECTORY_FILE | FILE_DELETE_ON_CLOSE);
@@ -622,12 +578,11 @@ bool tsci_os_dir_delete_at(tek_sc_os_handle parent_dir_handle,
   return true;
 }
 
-tek_sc_err tsci_os_dir_delete_at_rec(tek_sc_os_handle parent_dir_handle,
-                                     const tek_sc_os_char *name,
-                                     tek_sc_errc errc) {
+tsc_res tsci_os_dir_delete_at_rec(tsc_os_handle parent_dir_handle,
+                                  const tsc_os_char *name, tsc_status errc) {
   auto const buf = malloc(0x1000);
   if (!buf) {
-    return tsc_err_sub(errc, TEK_SC_ERRC_mem_alloc);
+    return tsc_mkres_sub(errc, TSC_STATUS_mem_alloc);
   }
   const USHORT name_size = wcslen(name) * sizeof *name;
   auto const res = tscp_os_del_dir(parent_dir_handle,
@@ -641,10 +596,10 @@ tek_sc_err tsci_os_dir_delete_at_rec(tek_sc_os_handle parent_dir_handle,
 
 //===--- File create/open -------------------------------------------------===//
 
-tek_sc_os_handle tsci_os_file_create_at(tek_sc_os_handle parent_dir_handle,
-                                        const tek_sc_os_char *name,
-                                        tsci_os_file_access access,
-                                        tsci_os_file_opt options) {
+tsc_os_handle tsci_os_file_create_at(tsc_os_handle parent_dir_handle,
+                                     const tsc_os_char *name,
+                                     tsci_os_file_access access,
+                                     tsci_os_file_opt options) {
   return tscp_nt_create_file(
       parent_dir_handle, name, access, FILE_ATTRIBUTE_NORMAL,
       FILE_SHARE_READ | FILE_SHARE_DELETE,
@@ -654,10 +609,10 @@ tek_sc_os_handle tsci_os_file_create_at(tek_sc_os_handle parent_dir_handle,
           : FILE_NON_DIRECTORY_FILE);
 }
 
-tek_sc_os_handle tsci_os_file_open_at(tek_sc_os_handle parent_dir_handle,
-                                      const tek_sc_os_char *name,
-                                      tsci_os_file_access access,
-                                      tsci_os_file_opt options) {
+tsc_os_handle tsci_os_file_open_at(tsc_os_handle parent_dir_handle,
+                                   const tsc_os_char *name,
+                                   tsci_os_file_access access,
+                                   tsci_os_file_opt options) {
   return tscp_nt_open_file(
       parent_dir_handle, name, access, FILE_SHARE_READ | FILE_SHARE_DELETE,
       ((options & TSCI_OS_FILE_OPT_sync) || !tscp_ioring_ver)
@@ -667,7 +622,7 @@ tek_sc_os_handle tsci_os_file_open_at(tek_sc_os_handle parent_dir_handle,
 
 //===--- File read/write --------------------------------------------------===//
 
-bool tsci_os_file_read(tek_sc_os_handle handle, void *buf, size_t n) {
+bool tsci_os_file_read(tsc_os_handle handle, void *buf, size_t n) {
   for (IO_STATUS_BLOCK isb;;) {
     auto const status = NtReadFile(handle, nullptr, nullptr, nullptr, &isb, buf,
                                    n, nullptr, nullptr);
@@ -687,7 +642,7 @@ bool tsci_os_file_read(tek_sc_os_handle handle, void *buf, size_t n) {
   }
 }
 
-bool tsci_os_file_read_at(tek_sc_os_handle handle, void *buf, size_t n,
+bool tsci_os_file_read_at(tsc_os_handle handle, void *buf, size_t n,
                           int64_t offset) {
   for (IO_STATUS_BLOCK isb;;) {
     auto const status = NtReadFile(handle, nullptr, nullptr, nullptr, &isb, buf,
@@ -709,7 +664,7 @@ bool tsci_os_file_read_at(tek_sc_os_handle handle, void *buf, size_t n,
   }
 }
 
-bool tsci_os_file_write(tek_sc_os_handle handle, const void *buf, size_t n) {
+bool tsci_os_file_write(tsc_os_handle handle, const void *buf, size_t n) {
   for (IO_STATUS_BLOCK isb;;) {
     auto const status = NtWriteFile(handle, nullptr, nullptr, nullptr, &isb,
                                     (PVOID)buf, n, nullptr, nullptr);
@@ -729,7 +684,7 @@ bool tsci_os_file_write(tek_sc_os_handle handle, const void *buf, size_t n) {
   }
 }
 
-bool tsci_os_file_write_at(tek_sc_os_handle handle, const void *buf, size_t n,
+bool tsci_os_file_write_at(tsc_os_handle handle, const void *buf, size_t n,
                            int64_t offset) {
   for (IO_STATUS_BLOCK isb;;) {
     auto const status =
@@ -754,7 +709,7 @@ bool tsci_os_file_write_at(tek_sc_os_handle handle, const void *buf, size_t n,
 
 //===--- File get/set size ------------------------------------------------===//
 
-size_t tsci_os_file_get_size(tek_sc_os_handle handle) {
+size_t tsci_os_file_get_size(tsc_os_handle handle) {
   IO_STATUS_BLOCK isb;
   FILE_STANDARD_INFORMATION info;
   auto const status = NtQueryInformationFile(handle, &isb, &info, sizeof info,
@@ -766,8 +721,8 @@ size_t tsci_os_file_get_size(tek_sc_os_handle handle) {
   return SIZE_MAX;
 }
 
-size_t tsci_os_file_get_size_at(tek_sc_os_handle parent_dir_handle,
-                                const tek_sc_os_char *name) {
+size_t tsci_os_file_get_size_at(tsc_os_handle parent_dir_handle,
+                                const tsc_os_char *name) {
   const USHORT name_size = wcslen(name) * sizeof *name;
   FILE_NETWORK_OPEN_INFORMATION info;
   auto const status = NtQueryFullAttributesFile(
@@ -786,7 +741,7 @@ size_t tsci_os_file_get_size_at(tek_sc_os_handle parent_dir_handle,
   return SIZE_MAX;
 }
 
-bool tsci_os_file_truncate(tek_sc_os_handle handle, int64_t new_size) {
+bool tsci_os_file_truncate(tsc_os_handle handle, int64_t new_size) {
   IO_STATUS_BLOCK isb;
   auto const status = NtSetInformationFile(
       handle, &isb,
@@ -801,8 +756,7 @@ bool tsci_os_file_truncate(tek_sc_os_handle handle, int64_t new_size) {
 
 //===--- File apply flags -------------------------------------------------===//
 
-bool tsci_os_file_apply_flags(tek_sc_os_handle handle,
-                              tek_sc_dm_file_flag flags) {
+bool tsci_os_file_apply_flags(tsc_os_handle handle, tek_sc_dm_file_flag flags) {
   IO_STATUS_BLOCK isb;
   FILE_BASIC_INFORMATION info;
   auto status = NtQueryInformationFile(handle, &isb, &info, sizeof info,
@@ -846,8 +800,8 @@ bool tsci_os_file_apply_flags(tek_sc_os_handle handle,
   return false;
 }
 
-bool tsci_os_file_apply_flags_at(tek_sc_os_handle parent_dir_handle,
-                                 const tek_sc_os_char *name,
+bool tsci_os_file_apply_flags_at(tsc_os_handle parent_dir_handle,
+                                 const tsc_os_char *name,
                                  tek_sc_dm_file_flag flags) {
   auto const handle = tscp_nt_open_file(
       parent_dir_handle, name, FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES,
@@ -893,8 +847,8 @@ bool tsci_os_file_copy_chunk(tsci_os_copy_args *args, int64_t src_offset,
   return true;
 }
 
-bool tsci_os_file_copy(tsci_os_copy_args *args, const tek_sc_os_char *name,
-                       int64_t size, tek_sc_errc errc) {
+bool tsci_os_file_copy(tsci_os_copy_args *args, const tsc_os_char *name,
+                       int64_t size, tsc_status errc) {
   const USHORT name_size = wcslen(name) * sizeof *name;
   UNICODE_STRING name_str = {
       .Length = name_size, .MaximumLength = name_size, .Buffer = (PWSTR)name};
@@ -909,9 +863,9 @@ bool tsci_os_file_copy(tsci_os_copy_args *args, const tek_sc_os_char *name,
                            FILE_SEQUENTIAL_ONLY | FILE_SYNCHRONOUS_IO_NONALERT |
                                FILE_NON_DIRECTORY_FILE);
   if (!NT_SUCCESS(status)) {
-    args->error = tscp_os_io_err_at(args->src_handle, &name_str, errc,
-                                    RtlNtStatusToDosError(status),
-                                    TEK_SC_ERR_IO_TYPE_open);
+    args->error =
+        tscp_os_io_err_at(args->src_handle, &name_str, errc,
+                          RtlNtStatusToDosError(status), TSC_IO_TYPE_open);
     return false;
   }
   attrs.RootDirectory = args->tgt_handle;
@@ -924,9 +878,9 @@ bool tsci_os_file_copy(tsci_os_copy_args *args, const tek_sc_os_char *name,
                         nullptr, 0);
   if (!NT_SUCCESS(status)) {
     NtClose(src_handle);
-    args->error = tscp_os_io_err_at(args->tgt_handle, &name_str, errc,
-                                    RtlNtStatusToDosError(status),
-                                    TEK_SC_ERR_IO_TYPE_open);
+    args->error =
+        tscp_os_io_err_at(args->tgt_handle, &name_str, errc,
+                          RtlNtStatusToDosError(status), TSC_IO_TYPE_open);
     return false;
   }
   auto const buf = args->buf;
@@ -937,24 +891,22 @@ bool tsci_os_file_copy(tsci_os_copy_args *args, const tek_sc_os_char *name,
         NtReadFile(src_handle, nullptr, nullptr, nullptr, &isb, buf,
                    size > buf_size ? buf_size : size, nullptr, nullptr);
     if (!NT_SUCCESS(status)) {
-      args->error =
-          tsci_os_io_err(src_handle, errc, RtlNtStatusToDosError(status),
-                         TEK_SC_ERR_IO_TYPE_read);
+      args->error = tsci_os_io_err(
+          src_handle, errc, RtlNtStatusToDosError(status), TSC_IO_TYPE_read);
       res = false;
       break;
     }
     status = NtWriteFile(tgt_handle, nullptr, nullptr, nullptr, &isb, buf,
                          isb.Information, nullptr, nullptr);
     if (!NT_SUCCESS(status)) {
-      args->error =
-          tsci_os_io_err(tgt_handle, errc, RtlNtStatusToDosError(status),
-                         TEK_SC_ERR_IO_TYPE_write);
+      args->error = tsci_os_io_err(
+          tgt_handle, errc, RtlNtStatusToDosError(status), TSC_IO_TYPE_write);
       res = false;
       break;
     }
     if (!isb.Information) {
       args->error = tsci_os_io_err(tgt_handle, errc, ERROR_WRITE_FAULT,
-                                   TEK_SC_ERR_IO_TYPE_write);
+                                   TSC_IO_TYPE_write);
       res = false;
       break;
     }
@@ -965,9 +917,8 @@ bool tsci_os_file_copy(tsci_os_copy_args *args, const tek_sc_os_char *name,
   return res;
 }
 
-bool tsci_os_file_move(tek_sc_os_handle src_dir_handle,
-                       tek_sc_os_handle tgt_dir_handle,
-                       const tek_sc_os_char *name) {
+bool tsci_os_file_move(tsc_os_handle src_dir_handle,
+                       tsc_os_handle tgt_dir_handle, const tsc_os_char *name) {
   const USHORT name_size = wcslen(name) * sizeof *name;
   IO_STATUS_BLOCK isb;
   HANDLE handle;
@@ -1022,8 +973,8 @@ bool tsci_os_file_move(tek_sc_os_handle src_dir_handle,
 
 //===--- File delete ------------------------------------------------------===//
 
-bool tsci_os_file_delete_at(tek_sc_os_handle parent_dir_handle,
-                            const tek_sc_os_char *name) {
+bool tsci_os_file_delete_at(tsc_os_handle parent_dir_handle,
+                            const tsc_os_char *name) {
   auto const handle =
       tscp_nt_open_file(parent_dir_handle, name, DELETE, FILE_SHARE_VALID_FLAGS,
                         FILE_NON_DIRECTORY_FILE | FILE_DELETE_ON_CLOSE);
@@ -1036,8 +987,8 @@ bool tsci_os_file_delete_at(tek_sc_os_handle parent_dir_handle,
 
 //===--- Symbolic link ----------------------------------------------------===//
 
-bool tsci_os_symlink_at(const tek_sc_os_char *, tek_sc_os_handle,
-                        const tek_sc_os_char *) {
+bool tsci_os_symlink_at(const tsc_os_char *, tsc_os_handle,
+                        const tsc_os_char *) {
   // I'm not aware of any Windows apps using symlinks, anyway, it would be
   //    questionable, as creating symlinks on Windows requires admin privileges
   SetLastError(ERROR_NOT_SUPPORTED);
@@ -1046,8 +997,8 @@ bool tsci_os_symlink_at(const tek_sc_os_char *, tek_sc_os_handle,
 
 //===-- Asynchronous I/O functions ----------------------------------------===//
 
-tek_sc_os_errc tsci_os_aio_ctx_init(tsci_os_aio_ctx *ctx, int num_reqs,
-                                    void *buffer, size_t buffer_size) {
+tsc_os_errc tsci_os_aio_ctx_init(tsci_os_aio_ctx *ctx, int num_reqs,
+                                 void *buffer, size_t buffer_size) {
   pthread_mutex_lock(&tscp_ioring_init_mtx);
   if (tscp_ioring_support == TSCP_IORING_unchecked) {
     auto const module = GetModuleHandleW(L"kernel32.dll");
@@ -1166,8 +1117,8 @@ void tsci_os_aio_ctx_destroy(tsci_os_aio_ctx *ctx) {
   }
 }
 
-tek_sc_os_errc tsci_os_aio_register_file(tsci_os_aio_ctx *ctx,
-                                         tek_sc_os_handle handle) {
+tsc_os_errc tsci_os_aio_register_file(tsci_os_aio_ctx *ctx,
+                                      tsc_os_handle handle) {
   ctx->reg_handle = handle;
   if (ctx->num_reqs < 0) {
     auto res = pBuildIoRingRegisterFileHandles(ctx->ring, 1, &handle, 0);
@@ -1188,9 +1139,9 @@ tek_sc_os_errc tsci_os_aio_register_file(tsci_os_aio_ctx *ctx,
   return ERROR_SUCCESS;
 }
 
-tek_sc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *ctx,
-                                       tsci_os_aio_req *req, void *buf,
-                                       size_t n, int64_t offset, bool submit) {
+tsc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *ctx, tsci_os_aio_req *req,
+                                    void *buf, size_t n, int64_t offset,
+                                    bool submit) {
   req->handle = ctx->reg_handle;
   if (ctx->num_reqs < 0) {
     auto res = pBuildIoRingReadFile(
@@ -1227,9 +1178,9 @@ tek_sc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *ctx,
   return ERROR_SUCCESS;
 }
 
-tek_sc_os_errc tsci_os_aio_submit_write(tsci_os_aio_ctx *ctx,
-                                        tsci_os_aio_req *req, const void *buf,
-                                        size_t n, int64_t offset, bool submit) {
+tsc_os_errc tsci_os_aio_submit_write(tsci_os_aio_ctx *ctx, tsci_os_aio_req *req,
+                                     const void *buf, size_t n, int64_t offset,
+                                     bool submit) {
   req->handle = ctx->reg_handle;
   if (ctx->num_reqs < 0) {
     auto res = pBuildIoRingWriteFile(
@@ -1347,14 +1298,13 @@ void tsci_os_futex_wake(_Atomic(uint32_t) *addr) { WakeByAddressAll(addr); }
 
 //===-- Pathname string functions -----------------------------------------===//
 
-int tsci_os_pstr_strlen(const tek_sc_os_char *pstr) {
+int tsci_os_pstr_strlen(const tsc_os_char *pstr) {
   return WideCharToMultiByte(CP_UTF8, 0, pstr, -1, nullptr, 0, nullptr,
                              nullptr) -
          1;
 }
 
-int tsci_os_pstr_to_str(const tek_sc_os_char *restrict pstr,
-                        char *restrict str) {
+int tsci_os_pstr_to_str(const tsc_os_char *restrict pstr, char *restrict str) {
   return WideCharToMultiByte(CP_UTF8, 0, pstr, wcslen(pstr), str, INT_MAX,
                              nullptr, nullptr);
 }
@@ -1364,7 +1314,7 @@ int tsci_os_str_pstrlen(const char *str, int len) {
 }
 
 int tsci_os_str_to_pstr(const char *restrict str, int len,
-                        tek_sc_os_char *restrict pstr) {
+                        tsc_os_char *restrict pstr) {
   return MultiByteToWideChar(CP_UTF8, 0, str, len, pstr, INT_MAX);
 }
 
@@ -1374,12 +1324,12 @@ int tsci_os_str_to_pstr(const char *restrict str, int len,
 
 #ifdef TSCB_GETTEXT
 
-void tek_sc_load_locale(const tek_sc_os_char *path) {
+void tsc_load_locale(const tsc_os_char *path) {
   setlocale(LC_ALL, ".UTF-8");
   HMODULE module;
   if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                          (LPCWSTR)tek_sc_load_locale, &module)) {
+                          (LPCWSTR)tsc_load_locale, &module)) {
     return;
   }
   auto const list_res_info =
@@ -1487,7 +1437,7 @@ void tek_sc_load_locale(const tek_sc_os_char *path) {
 
 #else // def TSCB_GETTEXT
 
-void tek_sc_load_locale(const tek_sc_os_char *) {}
+void tek_sc_load_locale(const tsc_os_char *) {}
 
 #endif // def TSCB_GETTEXT else
 

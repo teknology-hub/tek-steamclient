@@ -16,7 +16,7 @@
 
 #include "base.h"
 #include "cm.h"
-#include "error.h"
+#include "res.h" // IWYU pragma: keep
 
 #include <stdint.h>
 
@@ -35,11 +35,11 @@ extern "C" {
 ///    null-terminated UTF-8 string.
 /// @param timeout_ms
 ///    Timeout for the operation, in milliseconds.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
-tek_sc_err tek_sc_s3c_sync_manifest(tsc_lib_ctx *_Nonnull lib_ctx,
-                                    const char *_Nonnull url, long timeout_ms);
+tsc_res tek_sc_s3c_sync_manifest(tsc_lib_ctx *_Nonnull lib_ctx,
+                                 const char *_Nonnull url, long timeout_ms);
 
 /// Remove specified tek-s3 server from library context's cache.
 ///
@@ -66,8 +66,9 @@ void tek_sc_s3c_remove_server(tsc_lib_ctx *_Nonnull lib_ctx,
 ///    in library context's cache, otherwise `nullptr`. The pointer stays valid
 ///    until @p lib_ctx is destroyed, and should not be freed.
 [[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1)]]
-const char *_Nullable tek_sc_s3c_get_srv_for_mrc(
-    tsc_lib_ctx *_Nonnull lib_ctx, uint32_t app_id, uint32_t depot_id);
+const char *_Nullable tek_sc_s3c_get_srv_for_mrc(tsc_lib_ctx *_Nonnull lib_ctx,
+                                                 uint32_t app_id,
+                                                 uint32_t depot_id);
 
 /// Get manifest request code from a tek-s3 server.
 ///
@@ -94,12 +95,12 @@ void tek_sc_s3c_get_mrc(const char *_Nonnull url, long timeout_ms,
 ///    ID of the depot to get decryption key for.
 /// @param [out] key
 ///    Address of variable that receives decryption key on success.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_only, 1),
   gnu::access(write_only, 4), gnu::null_terminated_string_arg(1)]]
-tek_sc_err tek_sc_s3c_get_depot_key(const char *_Nonnull url, long timeout_ms,
-                                    uint32_t depot_id,
-                                    tsc_aes256_key *_Nonnull key);
+tsc_res tek_sc_s3c_get_depot_key(const char *_Nonnull url, long timeout_ms,
+                                 uint32_t depot_id,
+                                 tsc_aes256_key *_Nonnull key);
 
 /// Get PICS access token from a tek-s3 server.
 ///
@@ -112,11 +113,11 @@ tek_sc_err tek_sc_s3c_get_depot_key(const char *_Nonnull url, long timeout_ms,
 ///    ID of the application to get PICS access token for.
 /// @param [out] token
 ///    Address of variable that receives access token on success.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_only, 1),
   gnu::access(write_only, 4), gnu::null_terminated_string_arg(1)]]
-tek_sc_err tek_sc_s3c_get_pics_at(const char *_Nonnull url, long timeout_ms,
-                                  uint32_t app_id, uint64_t *_Nonnull token);
+tsc_res tek_sc_s3c_get_pics_at(const char *_Nonnull url, long timeout_ms,
+                               uint32_t app_id, uint64_t *_Nonnull token);
 
 /// Get manifest request code from tek-s3 servers known by speicifed library
 ///    context. This function may try every available tek-s3 server until it
@@ -147,12 +148,12 @@ void tek_sc_s3c_ctx_get_mrc(tsc_lib_ctx *_Nonnull lib_ctx, long timeout_ms,
 ///    ID of the depot to get decryption key for.
 /// @param [out] key
 ///    Address of variable that receives decryption key on success.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_write, 1),
   gnu::access(read_write, 4)]]
-tek_sc_err tek_sc_s3c_ctx_get_depot_key(tsc_lib_ctx *_Nonnull lib_ctx,
-                                        long timeout_ms, uint32_t depot_id,
-                                        tsc_aes256_key *_Nonnull key);
+tsc_res tek_sc_s3c_ctx_get_depot_key(tsc_lib_ctx *_Nonnull lib_ctx,
+                                     long timeout_ms, uint32_t depot_id,
+                                     tsc_aes256_key *_Nonnull key);
 
 /// Get PICS access token from tek-s3u servers known by speicifed library
 ///    context. This function may try every available tek-s3u server until it
@@ -167,12 +168,12 @@ tek_sc_err tek_sc_s3c_ctx_get_depot_key(tsc_lib_ctx *_Nonnull lib_ctx,
 ///    ID of the application to get PICS access token for.
 /// @param [out] token
 ///    Address of variable that receives access token on success.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 4), gnu::access(read_write, 1),
   gnu::access(read_write, 4)]]
-tek_sc_err tek_sc_s3c_ctx_get_pics_at(tsc_lib_ctx *_Nonnull lib_ctx,
-                                      long timeout_ms, uint32_t app_id,
-                                      uint64_t *_Nonnull token);
+tsc_res tek_sc_s3c_ctx_get_pics_at(tsc_lib_ctx *_Nonnull lib_ctx,
+                                   long timeout_ms, uint32_t app_id,
+                                   uint64_t *_Nonnull token);
 
 #ifdef __cplusplus
 } // extern "C"

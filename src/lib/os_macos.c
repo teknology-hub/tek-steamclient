@@ -17,8 +17,8 @@
 
 #include "common/error.h"
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -42,9 +42,9 @@
 
 //===-- General functions -------------------------------------------------===//
 
-void tsci_os_close_handle(tek_sc_os_handle handle) { close(handle); }
+void tsci_os_close_handle(tsc_os_handle handle) { close(handle); }
 
-tek_sc_os_char *tsci_os_get_cache_dir(void) {
+tsc_os_char *tsci_os_get_cache_dir(void) {
   // Try getting value of $XDG_CACHE_HOME first
   auto const xdg_cache_home = getenv("XDG_CACHE_HOME");
   if (xdg_cache_home) {
@@ -124,7 +124,7 @@ try_home:
   }
 }
 
-char *tsci_os_get_err_msg(tek_sc_os_errc errc) {
+char *tsci_os_get_err_msg(tsc_os_errc errc) {
   char *const buf = malloc(256);
   if (!buf) {
     abort();
@@ -136,7 +136,7 @@ char *tsci_os_get_err_msg(tek_sc_os_errc errc) {
   return buf;
 }
 
-tek_sc_os_errc tsci_os_get_last_error(void) { return errno; }
+tsc_os_errc tsci_os_get_last_error(void) { return errno; }
 
 int tsci_os_get_nproc(void) { return sysconf(_SC_NPROCESSORS_CONF); }
 
@@ -171,14 +171,14 @@ time_t tsci_os_get_process_start_time(void) {
   return ts.tv_sec;
 }
 
-void tsci_os_set_thread_name(const tek_sc_os_char *name) {
+void tsci_os_set_thread_name(const tsc_os_char *name) {
   pthread_setname_np(name);
 }
 
 //===-- I/O functions -----------------------------------------------------===//
 
-tek_sc_err tsci_os_io_err(tek_sc_os_handle handle, tek_sc_errc prim,
-                          tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
+tsc_res tsci_os_io_err(tsc_os_handle handle, tsc_status prim, tsc_os_errc errc,
+                       tsc_io_type io_type) {
   char *buf = malloc(PATH_MAX);
   if (buf) {
     char path[25];
@@ -191,16 +191,31 @@ tek_sc_err tsci_os_io_err(tek_sc_os_handle handle, tek_sc_errc prim,
       buf = nullptr;
     }
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  auto const path_size = buf ? strlen(buf) + 1 : 0;
+  tsc_res *inner = malloc(sizeof *inner + path_size);
+  if (inner) {
+    char *path_buf;
+    if (path_size) {
+      path_buf = (char *)&inner[1];
+      memcpy(path_buf, buf, path_size);
+    } else {
+      path_buf = nullptr;
+    }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
+  }
+  if (buf) {
+    free(buf);
+  }
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
-tek_sc_err tsci_os_io_err_at(tek_sc_os_handle parent_dir_handle,
-                             const tek_sc_os_char *name, tek_sc_errc prim,
-                             tek_sc_os_errc errc, tek_sc_err_io_type io_type) {
+tsc_res tsci_os_io_err_at(tsc_os_handle parent_dir_handle,
+                          const tsc_os_char *name, tsc_status prim,
+                          tsc_os_errc errc, tsc_io_type io_type) {
   char *buf = malloc(PATH_MAX);
   if (buf) {
     char path[25];
@@ -214,21 +229,36 @@ tek_sc_err tsci_os_io_err_at(tek_sc_os_handle parent_dir_handle,
       strlcpy(&buf[res + 1], name, PATH_MAX - res - 1);
     }
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  auto const path_size = buf ? strlen(buf) + 1 : 0;
+  tsc_res *inner = malloc(sizeof *inner + path_size);
+  if (inner) {
+    char *path_buf;
+    if (path_size) {
+      path_buf = (char *)&inner[1];
+      memcpy(path_buf, buf, path_size);
+    } else {
+      path_buf = nullptr;
+    }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
+  }
+  if (buf) {
+    free(buf);
+  }
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
-tek_sc_os_errc tsci_os_path_exists_at(tek_sc_os_handle parent_dir_handle,
-                                      const tek_sc_os_char *name) {
+tsc_os_errc tsci_os_path_exists_at(tsc_os_handle parent_dir_handle,
+                                   const tsc_os_char *name) {
   return faccessat(parent_dir_handle, name, F_OK, AT_EACCESS) < 0 ? errno : 0;
 }
 
 //===--- Diectory create/open ---------------------------------------------===//
 
-tek_sc_os_handle tsci_os_dir_create(const tek_sc_os_char *path) {
+tsc_os_handle tsci_os_dir_create(const tsc_os_char *path) {
   const int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (fd >= 0) {
     return fd;
@@ -242,8 +272,8 @@ tek_sc_os_handle tsci_os_dir_create(const tek_sc_os_char *path) {
   return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 }
 
-tek_sc_os_handle tsci_os_dir_create_at(tek_sc_os_handle parent_dir_handle,
-                                       const tek_sc_os_char *name) {
+tsc_os_handle tsci_os_dir_create_at(tsc_os_handle parent_dir_handle,
+                                    const tsc_os_char *name) {
   const int fd =
       openat(parent_dir_handle, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (fd >= 0) {
@@ -258,41 +288,39 @@ tek_sc_os_handle tsci_os_dir_create_at(tek_sc_os_handle parent_dir_handle,
   return openat(parent_dir_handle, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 }
 
-tek_sc_os_handle tsci_os_dir_open_at(tek_sc_os_handle parent_dir_handle,
-                                     const tek_sc_os_char *name) {
+tsc_os_handle tsci_os_dir_open_at(tsc_os_handle parent_dir_handle,
+                                  const tsc_os_char *name) {
   return openat(parent_dir_handle, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 }
 
 //===--- Directory move/delete --------------------------------------------===//
 
-bool tsci_os_dir_move(tek_sc_os_handle src_dir_handle,
-                      tek_sc_os_handle tgt_dir_handle,
-                      const tek_sc_os_char *name) {
+bool tsci_os_dir_move(tsc_os_handle src_dir_handle,
+                      tsc_os_handle tgt_dir_handle, const tsc_os_char *name) {
   return !renameatx_np(src_dir_handle, name, tgt_dir_handle, name, RENAME_EXCL);
 }
 
-bool tsci_os_dir_delete_at(tek_sc_os_handle parent_dir_handle,
-                           const tek_sc_os_char *name) {
+bool tsci_os_dir_delete_at(tsc_os_handle parent_dir_handle,
+                           const tsc_os_char *name) {
   return !unlinkat(parent_dir_handle, name, AT_REMOVEDIR);
 }
 
-tek_sc_err tsci_os_dir_delete_at_rec(tek_sc_os_handle parent_dir_handle,
-                                     const tek_sc_os_char *name,
-                                     tek_sc_errc errc) {
+tsc_res tsci_os_dir_delete_at_rec(tsc_os_handle parent_dir_handle,
+                                  const tsc_os_char *name, tsc_status errc) {
   const int fd =
       openat(parent_dir_handle, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (fd < 0) {
     const int err = errno;
-    return err == ENOENT ? tsc_err_ok()
+    return err == ENOENT ? tsc_mkres_ok()
                          : tsci_os_io_err_at(parent_dir_handle, name, errc, err,
-                                             TEK_SC_ERR_IO_TYPE_open);
+                                             TSC_IO_TYPE_open);
   }
   auto const dir = fdopendir(fd);
   if (!dir) {
     close(fd);
-    return tsci_os_io_err(fd, errc, errno, TEK_SC_ERR_IO_TYPE_open);
+    return tsci_os_io_err(fd, errc, errno, TSC_IO_TYPE_open);
   }
-  tek_sc_err res;
+  tsc_res res;
   struct dirent *ent;
   errno = 0; // readdir doesn't zero errno on success
   // Iterate directory children
@@ -307,31 +335,28 @@ tek_sc_err tsci_os_dir_delete_at_rec(tek_sc_os_handle parent_dir_handle,
       struct stat st;
       if (fstatat(fd, ent->d_name, &st, AT_SYMLINK_NOFOLLOW) < 0) {
         res = tsci_os_io_err_at(fd, ent->d_name, errc, errno,
-                                TEK_SC_ERR_IO_TYPE_get_type);
+                                TSC_IO_TYPE_get_type);
         goto close_dir;
       }
       ent->d_type = S_ISDIR(st.st_mode) ? DT_DIR : DT_REG;
     }
     if (ent->d_type == DT_DIR) {
       res = tsci_os_dir_delete_at_rec(fd, ent->d_name, errc);
-      if (!tek_sc_err_success(&res)) {
+      if (!tsc_res_ok(&res)) {
         goto close_dir;
       }
     } else if (unlinkat(fd, ent->d_name, 0) < 0) {
-      res = tsci_os_io_err_at(fd, ent->d_name, errc, errno,
-                              TEK_SC_ERR_IO_TYPE_delete);
+      res = tsci_os_io_err_at(fd, ent->d_name, errc, errno, TSC_IO_TYPE_delete);
       goto close_dir;
     }
     errno = 0; // readdir doesn't zero errno on success
   } // while ((ent = readdir(dir)))
   const int err = errno;
-  res = err ? tsci_os_io_err(fd, errc, err, TEK_SC_ERR_IO_TYPE_read)
-            : tsc_err_ok();
+  res = err ? tsci_os_io_err(fd, errc, err, TSC_IO_TYPE_read) : tsc_mkres_ok();
 close_dir:
   closedir(dir);
-  if (tek_sc_err_success(&res) &&
-      unlinkat(parent_dir_handle, name, AT_REMOVEDIR) < 0) {
-    res = tsci_os_io_err(fd, errc, errno, TEK_SC_ERR_IO_TYPE_delete);
+  if (tsc_res_ok(&res) && unlinkat(parent_dir_handle, name, AT_REMOVEDIR) < 0) {
+    res = tsci_os_io_err(fd, errc, errno, TSC_IO_TYPE_delete);
   }
   close(fd);
   return res;
@@ -339,10 +364,10 @@ close_dir:
 
 //===--- File create/open -------------------------------------------------===//
 
-tek_sc_os_handle tsci_os_file_create_at(tek_sc_os_handle parent_dir_handle,
-                                        const tek_sc_os_char *name,
-                                        tsci_os_file_access access,
-                                        tsci_os_file_opt options) {
+tsc_os_handle tsci_os_file_create_at(tsc_os_handle parent_dir_handle,
+                                     const tsc_os_char *name,
+                                     tsci_os_file_access access,
+                                     tsci_os_file_opt options) {
   int flags = access | O_CREAT | O_CLOEXEC;
   if (options & TSCI_OS_FILE_OPT_trunc) {
     flags |= O_TRUNC;
@@ -350,16 +375,16 @@ tek_sc_os_handle tsci_os_file_create_at(tek_sc_os_handle parent_dir_handle,
   return openat(parent_dir_handle, name, flags, 0644);
 }
 
-tek_sc_os_handle tsci_os_file_open_at(tek_sc_os_handle parent_dir_handle,
-                                      const tek_sc_os_char *name,
-                                      tsci_os_file_access access,
-                                      tsci_os_file_opt) {
+tsc_os_handle tsci_os_file_open_at(tsc_os_handle parent_dir_handle,
+                                   const tsc_os_char *name,
+                                   tsci_os_file_access access,
+                                   tsci_os_file_opt) {
   return openat(parent_dir_handle, name, access | O_CLOEXEC);
 }
 
 //===--- File read/write --------------------------------------------------===//
 
-bool tsci_os_file_read(tek_sc_os_handle handle, void *buf, size_t n) {
+bool tsci_os_file_read(tsc_os_handle handle, void *buf, size_t n) {
   for (;;) {
     auto const bytes_read = read(handle, buf, n);
     if (bytes_read < 0) {
@@ -379,7 +404,7 @@ bool tsci_os_file_read(tek_sc_os_handle handle, void *buf, size_t n) {
   }
 }
 
-bool tsci_os_file_read_at(tek_sc_os_handle handle, void *buf, size_t n,
+bool tsci_os_file_read_at(tsc_os_handle handle, void *buf, size_t n,
                           int64_t offset) {
   for (;;) {
     auto const bytes_read = pread(handle, buf, n, offset);
@@ -401,7 +426,7 @@ bool tsci_os_file_read_at(tek_sc_os_handle handle, void *buf, size_t n,
   }
 }
 
-bool tsci_os_file_write(tek_sc_os_handle handle, const void *buf, size_t n) {
+bool tsci_os_file_write(tsc_os_handle handle, const void *buf, size_t n) {
   for (;;) {
     auto const bytes_written = write(handle, buf, n);
     if (bytes_written < 0) {
@@ -421,7 +446,7 @@ bool tsci_os_file_write(tek_sc_os_handle handle, const void *buf, size_t n) {
   }
 }
 
-bool tsci_os_file_write_at(tek_sc_os_handle handle, const void *buf, size_t n,
+bool tsci_os_file_write_at(tsc_os_handle handle, const void *buf, size_t n,
                            int64_t offset) {
   for (;;) {
     auto const bytes_written = pwrite(handle, buf, n, offset);
@@ -445,25 +470,24 @@ bool tsci_os_file_write_at(tek_sc_os_handle handle, const void *buf, size_t n,
 
 //===--- File get/set size ------------------------------------------------===//
 
-size_t tsci_os_file_get_size(tek_sc_os_handle handle) {
+size_t tsci_os_file_get_size(tsc_os_handle handle) {
   struct stat st;
   return fstat(handle, &st) < 0 ? SIZE_MAX : st.st_size;
 }
 
-size_t tsci_os_file_get_size_at(tek_sc_os_handle parent_dir_handle,
-                                const tek_sc_os_char *name) {
+size_t tsci_os_file_get_size_at(tsc_os_handle parent_dir_handle,
+                                const tsc_os_char *name) {
   struct stat st;
   return fstatat(parent_dir_handle, name, &st, 0) < 0 ? SIZE_MAX : st.st_size;
 }
 
-bool tsci_os_file_truncate(tek_sc_os_handle handle, int64_t new_size) {
+bool tsci_os_file_truncate(tsc_os_handle handle, int64_t new_size) {
   return !ftruncate(handle, new_size);
 }
 
 //===--- File apply flags -------------------------------------------------===//
 
-bool tsci_os_file_apply_flags(tek_sc_os_handle handle,
-                              tek_sc_dm_file_flag flags) {
+bool tsci_os_file_apply_flags(tsc_os_handle handle, tek_sc_dm_file_flag flags) {
   struct stat st;
   if (fstat(handle, &st) < 0) {
     return false;
@@ -482,8 +506,8 @@ bool tsci_os_file_apply_flags(tek_sc_os_handle handle,
   }
 }
 
-bool tsci_os_file_apply_flags_at(tek_sc_os_handle parent_dir_handle,
-                                 const tek_sc_os_char *name,
+bool tsci_os_file_apply_flags_at(tsc_os_handle parent_dir_handle,
+                                 const tsc_os_char *name,
                                  tek_sc_dm_file_flag flags) {
   struct stat st;
   if (fstatat(parent_dir_handle, name, &st, 0) < 0) {
@@ -533,19 +557,19 @@ bool tsci_os_file_copy_chunk(tsci_os_copy_args *args, int64_t src_offset,
   return true;
 }
 
-bool tsci_os_file_copy(tsci_os_copy_args *args, const tek_sc_os_char *name,
-                       int64_t size, tek_sc_errc errc) {
+bool tsci_os_file_copy(tsci_os_copy_args *args, const tsc_os_char *name,
+                       int64_t size, tsc_status errc) {
   const int src_fd = openat(args->src_handle, name, O_RDONLY | O_CLOEXEC);
   if (src_fd < 0) {
     args->error = tsci_os_io_err_at(args->src_handle, name, errc, errno,
-                                    TEK_SC_ERR_IO_TYPE_open);
+                                    TSC_IO_TYPE_open);
     return false;
   }
   const int tgt_fd = openat(args->tgt_handle, name,
                             O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
   if (tgt_fd < 0) {
     args->error = tsci_os_io_err_at(args->tgt_handle, name, errc, errno,
-                                    TEK_SC_ERR_IO_TYPE_open);
+                                    TSC_IO_TYPE_open);
     close(src_fd);
     return false;
   }
@@ -557,14 +581,13 @@ bool tsci_os_file_copy(tsci_os_copy_args *args, const tek_sc_os_char *name,
         pread(src_fd, buf, (size_t)size > buf_size ? buf_size : size, offset);
     if (bytes_read <= 0) {
       args->error = tsci_os_io_err(src_fd, errc, bytes_read ? errno : ERANGE,
-                                   TEK_SC_ERR_IO_TYPE_read);
+                                   TSC_IO_TYPE_read);
       res = false;
       break;
     }
     auto const bytes_written = pwrite(tgt_fd, buf, bytes_read, offset);
     if (bytes_written < 0) {
-      args->error =
-          tsci_os_io_err(tgt_fd, errc, errno, TEK_SC_ERR_IO_TYPE_write);
+      args->error = tsci_os_io_err(tgt_fd, errc, errno, TSC_IO_TYPE_write);
       res = false;
       break;
     }
@@ -576,32 +599,31 @@ bool tsci_os_file_copy(tsci_os_copy_args *args, const tek_sc_os_char *name,
   return res;
 }
 
-bool tsci_os_file_move(tek_sc_os_handle src_dir_handle,
-                       tek_sc_os_handle tgt_dir_handle,
-                       const tek_sc_os_char *name) {
+bool tsci_os_file_move(tsc_os_handle src_dir_handle,
+                       tsc_os_handle tgt_dir_handle, const tsc_os_char *name) {
   return !renameat(src_dir_handle, name, tgt_dir_handle, name);
 }
 
 //===--- File delete ------------------------------------------------------===//
 
-bool tsci_os_file_delete_at(tek_sc_os_handle parent_dir_handle,
-                            const tek_sc_os_char *name) {
+bool tsci_os_file_delete_at(tsc_os_handle parent_dir_handle,
+                            const tsc_os_char *name) {
   return !unlinkat(parent_dir_handle, name, 0);
 }
 
 //===--- Symbolic link ----------------------------------------------------===//
 
-bool tsci_os_symlink_at(const tek_sc_os_char *target,
-                        tek_sc_os_handle parent_dir_handle,
-                        const tek_sc_os_char *name) {
+bool tsci_os_symlink_at(const tsc_os_char *target,
+                        tsc_os_handle parent_dir_handle,
+                        const tsc_os_char *name) {
   return !symlinkat(target, parent_dir_handle, name);
 }
 
 //===-- Asynchronous I/O functions ----------------------------------------===//
 
-tek_sc_os_errc tsci_os_aio_ctx_init(tsci_os_aio_ctx *ctx, int num_reqs,
-                                    [[maybe_unused]] void *buffer,
-                                    [[maybe_unused]] size_t buffer_size) {
+tsc_os_errc tsci_os_aio_ctx_init(tsci_os_aio_ctx *ctx, int num_reqs,
+                                 [[maybe_unused]] void *buffer,
+                                 [[maybe_unused]] size_t buffer_size) {
   ctx->num_reqs = num_reqs;
   ctx->num_submitted = 0;
   ctx->reqs = malloc(sizeof *ctx->reqs * num_reqs);
@@ -610,16 +632,15 @@ tek_sc_os_errc tsci_os_aio_ctx_init(tsci_os_aio_ctx *ctx, int num_reqs,
 
 void tsci_os_aio_ctx_destroy(tsci_os_aio_ctx *ctx) { free(ctx->reqs); }
 
-tek_sc_os_errc tsci_os_aio_register_file(tsci_os_aio_ctx *ctx,
-                                         tek_sc_os_handle handle) {
+tsc_os_errc tsci_os_aio_register_file(tsci_os_aio_ctx *ctx,
+                                      tsc_os_handle handle) {
   ctx->reg_fd = handle;
   return 0;
 }
 
-tek_sc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *ctx,
-                                       tsci_os_aio_req *req, void *buf,
-                                       size_t n, int64_t offset,
-                                       [[maybe_unused]] bool submit) {
+tsc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *ctx, tsci_os_aio_req *req,
+                                    void *buf, size_t n, int64_t offset,
+                                    [[maybe_unused]] bool submit) {
   req->handle = ctx->reg_fd;
   if (ctx->num_submitted >= ctx->num_reqs) {
     return EBUSY;
@@ -636,10 +657,9 @@ tek_sc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *ctx,
   return 0;
 }
 
-tek_sc_os_errc tsci_os_aio_submit_write(tsci_os_aio_ctx *ctx,
-                                        tsci_os_aio_req *req, const void *buf,
-                                        size_t n, int64_t offset,
-                                        [[maybe_unused]] bool submit) {
+tsc_os_errc tsci_os_aio_submit_write(tsci_os_aio_ctx *ctx, tsci_os_aio_req *req,
+                                     const void *buf, size_t n, int64_t offset,
+                                     [[maybe_unused]] bool submit) {
   req->handle = ctx->reg_fd;
   if (ctx->num_submitted >= ctx->num_reqs) {
     return EBUSY;
@@ -701,10 +721,9 @@ void tsci_os_futex_wake(_Atomic(uint32_t) *addr) {
 
 //===-- Pathname string functions -----------------------------------------===//
 
-int tsci_os_pstr_strlen(const tek_sc_os_char *pstr) { return strlen(pstr); }
+int tsci_os_pstr_strlen(const tsc_os_char *pstr) { return strlen(pstr); }
 
-int tsci_os_pstr_to_str(const tek_sc_os_char *restrict pstr,
-                        char *restrict str) {
+int tsci_os_pstr_to_str(const tsc_os_char *restrict pstr, char *restrict str) {
   auto const len = strlen(pstr);
   memcpy(str, pstr, len);
   return len;
@@ -713,7 +732,7 @@ int tsci_os_pstr_to_str(const tek_sc_os_char *restrict pstr,
 int tsci_os_str_pstrlen(const char *, int len) { return len; }
 
 int tsci_os_str_to_pstr(const char *restrict str, int len,
-                        tek_sc_os_char *restrict pstr) {
+                        tsc_os_char *restrict pstr) {
   memcpy(pstr, str, len);
   return len;
 }

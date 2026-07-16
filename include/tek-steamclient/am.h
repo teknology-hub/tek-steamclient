@@ -1,6 +1,6 @@
 //===-- am.h - Steam application manager interface ------------------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -32,8 +32,8 @@
 
 #include "base.h"
 #include "content.h"
-#include "error.h"
 #include "os.h"
+#include "res.h" // IWYU pragma: keep
 
 #include <stdatomic.h> // IWYU pragma: keep
 #include <stdint.h>
@@ -221,8 +221,8 @@ extern "C" {
   gnu::access(read_only, 2), gnu::access(write_only, 3),
   gnu::null_terminated_string_arg(2)]] tek_sc_am
     *_Nullable tek_sc_am_create(tsc_lib_ctx *_Nonnull lib_ctx,
-                                const tek_sc_os_char *_Nonnull dir,
-                                tek_sc_err *_Nonnull err);
+                                const tsc_os_char *_Nonnull dir,
+                                tsc_res *_Nonnull err);
 
 /// Stop all running jobs for an application manager and free its resources.
 ///
@@ -240,11 +240,11 @@ void tek_sc_am_destroy(tek_sc_am *_Nonnull am);
 ///    path for these items is assumed to be `<ws_dir>/<ws_item_id>`), as a
 ///    null-terminated string. The parent of this directory must exist.
 ///    `nullptr` can be specified to unset the directory and close current one.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
-tek_sc_err tek_sc_am_set_ws_dir(tek_sc_am *_Nonnull am,
-                                const tek_sc_os_char *_Nullable ws_dir);
+tsc_res tek_sc_am_set_ws_dir(tek_sc_am *_Nonnull am,
+                             const tsc_os_char *_Nullable ws_dir);
 
 /// Get pointer to the state descriptor of specified item.
 ///
@@ -291,9 +291,9 @@ void tek_sc_am_item_descs_unlock(tek_sc_am *_Nonnull am);
 ///    request individually, not to the whole operation. The function may send
 ///    up to 5 CM requests, so in worst case it may be assumed to take
 ///    `timeout_ms * 5` ms to run.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
-tek_sc_err tek_sc_am_check_for_upds(tek_sc_am *_Nonnull am, long timeout_ms);
+tsc_res tek_sc_am_check_for_upds(tek_sc_am *_Nonnull am, long timeout_ms);
 
 /// Create an application manager job for specified item.
 ///
@@ -303,10 +303,10 @@ tek_sc_err tek_sc_am_check_for_upds(tek_sc_am *_Nonnull am, long timeout_ms);
 ///    that is comparing all local files of the item and their data against
 ///    manifest entries to determine mismatching and missing ones, and produce a
 ///    delta from it. If delta is empty (all entries match),
-///    @ref tek_sc_am_run_job will return @ref tek_sc_err with `primary` set to
-///    @ref TEK_SC_ERRC_up_to_date.
+///    @ref tek_sc_am_run_job will return @ref tsc_res with `primary` set to
+///    @ref TSC_STATUS_up_to_date.
 /// If current manifest ID is `manifest_id`, @ref tek_sc_am_run_job will return
-///    a @ref tek_sc_err with `primary` set to @ref TEK_SC_ERRC_up_to_date
+///    a @ref tsc_res with `primary` set to @ref TSC_STATUS_up_to_date
 ///    immediately.
 /// Otherwise, the job will compute a delta between current manifest and
 ///    @p manifest_id.
@@ -327,13 +327,13 @@ tek_sc_err tek_sc_am_check_for_upds(tek_sc_am *_Nonnull am, long timeout_ms);
 /// @param [out] item_desc
 ///    Optional address of variable that on success receives pointer to the
 ///    @ref tek_sc_am_item_desc for the item.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::access(write_only, 5)]]
-tek_sc_err
+tsc_res
 tek_sc_am_create_job(tek_sc_am *_Nonnull am,
-                     const tsc_item_id *_Nonnull item_id,
-                     uint64_t manifest_id, bool force_verify,
+                     const tsc_item_id *_Nonnull item_id, uint64_t manifest_id,
+                     bool force_verify,
                      tek_sc_am_item_desc *_Nullable *_Nullable item_desc);
 
 /// Run/resume an application manager job.
@@ -349,16 +349,16 @@ tek_sc_am_create_job(tek_sc_am *_Nonnull am,
 ///    Pointer to the item state descriptor whose job is to be run.
 /// @param upd_handler
 ///    Optional pointer to the job update handler function to use.
-/// @return A @ref tek_sc_err indicating the result of the job. There are
-///    `primary` values with special meaning: @ref TEK_SC_ERRC_up_to_date
+/// @return A @ref tsc_res indicating the result of the job. There are
+///    `primary` values with special meaning: @ref TSC_STATUS_up_to_date
 ///    indicates that there is no update available, or verification found no
-///    mismatches; @ref TEK_SC_ERRC_paused indicates that the job has been
+///    mismatches; @ref TSC_STATUS_paused indicates that the job has been
 ///    paused.
 [[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2), clang::callback(upd_handler, __, __)]]
-tek_sc_err tek_sc_am_run_job(tek_sc_am *_Nonnull am,
-                             tek_sc_am_item_desc *_Nonnull item_desc,
-                             tek_sc_am_job_upd_func *_Nullable upd_handler);
+tsc_res tek_sc_am_run_job(tek_sc_am *_Nonnull am,
+                          tek_sc_am_item_desc *_Nonnull item_desc,
+                          tek_sc_am_job_upd_func *_Nullable upd_handler);
 
 /// Request specified job to pause.
 ///
@@ -376,11 +376,11 @@ void tek_sc_am_pause_job(tek_sc_am_item_desc *_Nonnull item_desc);
 ///    Pointer to the application manager instance to cancel the job for.
 /// @param [in, out] item_desc
 ///    Pointer to the item state descriptor whose job is to be cancelled.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_write, 2)]]
-tek_sc_err tek_sc_am_cancel_job(tek_sc_am *_Nonnull am,
-                                tek_sc_am_item_desc *_Nonnull item_desc);
+tsc_res tek_sc_am_cancel_job(tek_sc_am *_Nonnull am,
+                             tek_sc_am_item_desc *_Nonnull item_desc);
 
 #ifdef __cplusplus
 } // extern "C"

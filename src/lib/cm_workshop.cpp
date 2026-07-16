@@ -18,7 +18,7 @@
 #include "common/error.h"
 #include "tek-steamclient/base.h" // IWYU pragma: keep
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "tek/steamclient/cm/message_header.pb.h"
 #include "tek/steamclient/cm/msg_payloads/get_details.pb.h"
 #include "tek/steamclient/cm/msg_payloads/query_files.pb.h"
@@ -41,14 +41,14 @@ namespace {
 /// Handle a Steam Workshop item details response message timeout.
 static void timeout_gd(cm_conn &conn, msg_await_entry &entry) {
   reinterpret_cast<tek_sc_cm_data_ws *>(entry.inout_data)->result =
-      tsc_err_sub(TEK_SC_ERRC_cm_ws_details, TEK_SC_ERRC_cm_timeout);
+      tsc_mkres_sub(TSC_STATUS_cm_ws_details, TSC_STATUS_cm_timeout);
   entry.cb(&conn, entry.inout_data, conn.user_data);
 }
 
 /// Handle a Steam Workshop items query response message timeout.
 static void timeout_qi(cm_conn &conn, msg_await_entry &entry) {
   reinterpret_cast<tek_sc_cm_data_ws *>(entry.inout_data)->result =
-      tsc_err_sub(TEK_SC_ERRC_cm_ws_query, TEK_SC_ERRC_cm_timeout);
+      tsc_mkres_sub(TSC_STATUS_cm_ws_query, TSC_STATUS_cm_timeout);
   entry.cb(&conn, entry.inout_data, conn.user_data);
 }
 
@@ -73,8 +73,8 @@ static bool handle_gd(cm_conn &conn, const MessageHeader &,
   auto &data_ws{*reinterpret_cast<tek_sc_cm_data_ws *>(inout_data)};
   msg_payloads::GetDetailsResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    data_ws.result = tsc_err_sub(TEK_SC_ERRC_cm_ws_details,
-                                 TEK_SC_ERRC_protobuf_deserialize);
+    data_ws.result = tsc_mkres_sub(TSC_STATUS_cm_ws_details,
+                                   TSC_STATUS_protobuf_deserialize);
     cb(&conn, &data_ws, conn.user_data);
     return true;
   }
@@ -95,7 +95,7 @@ static bool handle_gd(cm_conn &conn, const MessageHeader &,
     if (const auto eresult{
             static_cast<tek_sc_cm_eresult>(payload_details.eresult())};
         eresult != TEK_SC_CM_ERESULT_ok) {
-      details->result = err(TEK_SC_ERRC_cm_ws_details, eresult);
+      details->result = err(TSC_STATUS_cm_ws_details, eresult);
       continue;
     }
     details->manifest_id = payload_details.hcontent_file();
@@ -118,10 +118,10 @@ static bool handle_gd(cm_conn &conn, const MessageHeader &,
       details->num_children = 0;
     }
     details->app_id = payload_details.app_id();
-    details->result = tsc_err_ok();
+    details->result = tsc_mkres_ok();
   }
   // Report results via callback
-  data_ws.result = tsc_err_ok();
+  data_ws.result = tsc_mkres_ok();
   cb(&conn, &data_ws, conn.user_data);
   return true;
 }
@@ -148,7 +148,7 @@ static bool handle_qf(cm_conn &conn, const MessageHeader &,
   msg_payloads::QueryFilesResponse payload;
   if (!payload.ParseFromArray(data, size)) {
     data_ws.result =
-        tsc_err_sub(TEK_SC_ERRC_cm_ws_query, TEK_SC_ERRC_protobuf_deserialize);
+        tsc_mkres_sub(TSC_STATUS_cm_ws_query, TSC_STATUS_protobuf_deserialize);
     cb(&conn, &data_ws, conn.user_data);
     return true;
   }
@@ -162,7 +162,7 @@ static bool handle_qf(cm_conn &conn, const MessageHeader &,
     if (const auto eresult =
             static_cast<tek_sc_cm_eresult>(payload_details.eresult());
         eresult != TEK_SC_CM_ERESULT_ok) {
-      details.result = err(TEK_SC_ERRC_cm_ws_details, eresult);
+      details.result = err(TSC_STATUS_cm_ws_details, eresult);
       continue;
     }
     details.id = payload_details.id();
@@ -176,10 +176,10 @@ static bool handle_qf(cm_conn &conn, const MessageHeader &,
     details.children = nullptr;
     details.num_children = 0;
     details.app_id = payload_details.app_id();
-    details.result = tsc_err_ok();
+    details.result = tsc_mkres_ok();
   }
   // Report results via callback
-  data_ws.result = tsc_err_ok();
+  data_ws.result = tsc_mkres_ok();
   cb(&conn, &data_ws, conn.user_data);
   return true;
 }
@@ -199,14 +199,14 @@ void tek_sc_cm_ws_get_details(tek_sc_cm_client *client, tek_sc_cm_data_ws *data,
   auto &conn{client->conn};
   if (!data->num_details) {
     // No-op
-    data->result = tsc_err_ok();
+    data->result = tsc_mkres_ok();
     cb(&conn, data, conn.user_data);
     return;
   }
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     data->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_ws_details, TEK_SC_ERRC_cm_not_signed_in);
+        tsc_mkres_sub(TSC_STATUS_cm_ws_details, TSC_STATUS_cm_not_signed_in);
     cb(&conn, data, conn.user_data);
     return;
   }
@@ -223,9 +223,9 @@ void tek_sc_cm_ws_get_details(tek_sc_cm_client *client, tek_sc_cm_data_ws *data,
   msg.payload.set_include_children(true);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_gd, cb, timeout_gd, data)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_ws_details>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_ws_details>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -245,7 +245,7 @@ void tek_sc_cm_ws_query_items(tek_sc_cm_client *client, tek_sc_cm_data_ws *data,
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     data->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_ws_query, TEK_SC_ERRC_cm_not_signed_in);
+        tsc_mkres_sub(TSC_STATUS_cm_ws_query, TSC_STATUS_cm_not_signed_in);
     cb(&conn, data, conn.user_data);
     return;
   }
@@ -264,9 +264,9 @@ void tek_sc_cm_ws_query_items(tek_sc_cm_client *client, tek_sc_cm_data_ws *data,
   msg.payload.set_return_metadata(true);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_qf, cb, timeout_qi, data)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_ws_query>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_ws_query>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};

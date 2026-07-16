@@ -1,6 +1,6 @@
 //===-- depot_manifest.c - Steam depot manifest API implementation --------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -29,7 +29,7 @@
 #include "common/error.h"
 #include "os.h"
 #include "tek-steamclient/base.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "zlib_api.h"
 
 #include <stdint.h>
@@ -119,11 +119,10 @@ struct tscp_sdm_ptr_ctx {
 /// Create a manifest deserialization error.
 ///
 /// @param errc Error code identifying failed operation.
-/// @return A @ref tek_sc_err for specified manifest deserialization
+/// @return A @ref tsc_res for specified manifest deserialization
 ///    error.
-[[gnu::const]]
-static inline tek_sc_err tscp_desdm_err(tek_sc_errc errc) {
-  return tsc_err_sub(TEK_SC_ERRC_manifest_deserialize, errc);
+static inline tsc_res tscp_desdm_err(tsc_status errc) {
+  return tsc_mkres_sub(TSC_STATUS_manifest_deserialize, errc);
 }
 
 /// Set correct entry pointers in specified directory by doing tree walking.
@@ -234,17 +233,17 @@ int tek_sc_dm_serialize(const tek_sc_depot_manifest *manifest, void *buf,
   return 0;
 }
 
-tek_sc_err tek_sc_dm_deserialize(const void *buf, int buf_size,
-                                 tek_sc_depot_manifest *manifest) {
+tsc_res tek_sc_dm_deserialize(const void *buf, int buf_size,
+                              tek_sc_depot_manifest *manifest) {
   if (buf_size < (int)sizeof(tscp_sdm_hdr)) {
-    return tscp_desdm_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desdm_err(TSC_STATUS_invalid_data);
   }
   const tscp_sdm_hdr *const hdr = buf;
   // Verify CRC32
   if (hdr->crc != tsci_z_crc32(tsci_z_crc32(0, nullptr, 0),
                                buf + sizeof hdr->crc,
                                buf_size - sizeof hdr->crc)) {
-    return tscp_desdm_err(TEK_SC_ERRC_crc_mismatch);
+    return tscp_desdm_err(TSC_STATUS_crc_mismatch);
   }
   // Read header
   manifest->num_chunks = hdr->num_chunks;
@@ -260,7 +259,7 @@ tek_sc_err tek_sc_dm_deserialize(const void *buf, int buf_size,
   auto const sdm_dirs = (const tscp_sdm_dir *)(sdm_files + manifest->num_files);
   auto cur_sdm_name = (const char *)(sdm_dirs + manifest->num_dirs);
   if (buf_size < (cur_sdm_name - (const char *)buf)) {
-    return tscp_desdm_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desdm_err(TSC_STATUS_invalid_data);
   }
   // Verify that all names are also in the input buffer
   int sdm_name_buf_len = 0;
@@ -277,7 +276,7 @@ tek_sc_err tek_sc_dm_deserialize(const void *buf, int buf_size,
     sdm_name_buf_len += sdm_dirs[i].name_len;
   }
   if (buf_size < (cur_sdm_name + sdm_name_buf_len - (const char *)buf)) {
-    return tscp_desdm_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desdm_err(TSC_STATUS_invalid_data);
   }
   // Compute pathname buffer length
   const int name_buf_len = tsci_os_str_pstrlen(cur_sdm_name, sdm_name_buf_len) +
@@ -287,15 +286,15 @@ tek_sc_err tek_sc_dm_deserialize(const void *buf, int buf_size,
   manifest->buf_size = sizeof *manifest->chunks * manifest->num_chunks +
                        sizeof *manifest->files * manifest->num_files +
                        sizeof *manifest->dirs * manifest->num_dirs +
-                       sizeof(tek_sc_os_char) * name_buf_len;
+                       sizeof(tsc_os_char) * name_buf_len;
   manifest->chunks = tsci_os_mem_alloc(manifest->buf_size);
   if (!manifest->chunks) {
-    return tsci_err_os(TEK_SC_ERRC_manifest_deserialize,
+    return tsci_err_os(TSC_STATUS_manifest_deserialize,
                        tsci_os_get_last_error());
   }
   manifest->files = (tek_sc_dm_file *)(manifest->chunks + manifest->num_chunks);
   manifest->dirs = (tek_sc_dm_dir *)(manifest->files + manifest->num_files);
-  auto cur_name = (tek_sc_os_char *)(manifest->dirs + manifest->num_dirs);
+  auto cur_name = (tsc_os_char *)(manifest->dirs + manifest->num_dirs);
   // Read chunks
   for (int i = 0; i < manifest->num_chunks; ++i) {
     auto const chunk = &manifest->chunks[i];
@@ -312,13 +311,13 @@ tek_sc_err tek_sc_dm_deserialize(const void *buf, int buf_size,
     auto const sdm_file = &sdm_files[i];
     file->name = cur_name;
     cur_name += tsci_os_str_to_pstr(cur_sdm_name, sdm_file->name_len, cur_name);
-    *cur_name++ = TEK_SC_OS_STR('\0');
+    *cur_name++ = TSC_OS_STR('\0');
     cur_sdm_name += sdm_file->name_len;
     if (sdm_file->flags & TEK_SC_DM_FILE_FLAG_symlink) {
       file->target_path = cur_name;
       cur_name += tsci_os_str_to_pstr(cur_sdm_name, sdm_file->target_path_len,
                                       cur_name);
-      *cur_name++ = TEK_SC_OS_STR('\0');
+      *cur_name++ = TSC_OS_STR('\0');
       cur_sdm_name += sdm_file->target_path_len;
     } else {
       file->target_path = nullptr;
@@ -343,7 +342,7 @@ tek_sc_err tek_sc_dm_deserialize(const void *buf, int buf_size,
     auto const sdm_dir = &sdm_dirs[i];
     dir->name = cur_name;
     cur_name += tsci_os_str_to_pstr(cur_sdm_name, sdm_dir->name_len, cur_name);
-    *cur_name++ = TEK_SC_OS_STR('\0');
+    *cur_name++ = TSC_OS_STR('\0');
     cur_sdm_name += sdm_dir->name_len;
     dir->num_files = sdm_dir->num_files;
     dir->num_subdirs = sdm_dir->num_subdirs;
@@ -352,7 +351,7 @@ tek_sc_err tek_sc_dm_deserialize(const void *buf, int buf_size,
   tscp_dm_set_ptrs(&(tscp_sdm_ptr_ctx){.next_file = manifest->files,
                                        .next_dir = &manifest->dirs[1]},
                    manifest->dirs);
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 void tek_sc_dm_free(tek_sc_depot_manifest *manifest) {

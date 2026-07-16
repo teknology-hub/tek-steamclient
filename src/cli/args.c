@@ -23,13 +23,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int tscl_process_args(int argc, tek_sc_os_char **argv, tscl_command **cmds) {
-  if (!tscl_os_strcmp(argv[1], TEK_SC_OS_STR("--version"))) {
+int tscl_process_args(int argc, tsc_os_char **argv, tscl_command **cmds) {
+  if (!tscl_os_strcmp(argv[1], TSC_OS_STR("--version"))) {
     printf("tek-steamclient %s\n", tsc_version());
     *cmds = nullptr;
     return 0;
   }
-  if (!tscl_os_strcmp(argv[1], TEK_SC_OS_STR("--help"))) {
+  if (!tscl_os_strcmp(argv[1], TSC_OS_STR("--help"))) {
     // L18N: output of tek-sc-cli's "--help" command-line argument (main part)
     // Here and further, command names cannot be translated; you may however
     //    translate stuff in <angled brackets>, but make sure to use the same

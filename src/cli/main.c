@@ -50,8 +50,6 @@ int main(int argc, char *argv[]) {
     tscl_print_err(&init_res);
     return EXIT_FAILURE;
   }
-  tsc_lib_destroy(tscl_g_ctx.lib_ctx);
-  return 0;
   int res;
   if (argc > 1) {
     for (int i = 0; i < num_cmds; i++) {
@@ -71,7 +69,7 @@ int main(int argc, char *argv[]) {
         tsc_gettext(
             "tek-steamclient %s\nEnter \"help\" to list available commands\n"),
         tsc_version());
-    for (tek_sc_os_char buf[256];;) {
+    for (tsc_os_char buf[256];;) {
       fputs("> ", stdout);
       if (!tscl_os_fgets(buf, sizeof buf / sizeof *buf)) {
         fputs(tsc_gettext("Failed to read input string\n"), stderr);
@@ -79,9 +77,9 @@ int main(int argc, char *argv[]) {
         goto cleanup;
       }
       // Remove (CR)LF from the string
-      auto const lf = tscl_os_strrchr(buf, TEK_SC_OS_STR('\n'));
+      auto const lf = tscl_os_strrchr(buf, TSC_OS_STR('\n'));
       if (lf) {
-        *lf = TEK_SC_OS_STR('\0');
+        *lf = TSC_OS_STR('\0');
 #ifdef _WIN32
         if (lf > buf && lf[-1] == L'\r') {
           lf[-1] = L'\0';
@@ -93,28 +91,27 @@ int main(int argc, char *argv[]) {
       }
       // Tokenize the string
       int argc = 1;
-      tek_sc_os_char *argv[6];
+      tsc_os_char *argv[6];
       argv[0] = buf;
-      for (tek_sc_os_char *const buf_end = buf + tscl_os_strlen(buf),
-                                 *cur = buf;
+      for (tsc_os_char *const buf_end = buf + tscl_os_strlen(buf), *cur = buf;
            cur < buf_end;) {
         switch (*cur) {
-        case TEK_SC_OS_STR(' '):
+        case TSC_OS_STR(' '):
           // Turn the space into terminating null for current token, and check
           // the
           //    next character
-          *cur = TEK_SC_OS_STR('\0');
+          *cur = TSC_OS_STR('\0');
           if (++cur >= buf_end) {
             break;
           }
           bool fallthrough = false;
           switch (*cur) {
-          case TEK_SC_OS_STR(' '):
+          case TSC_OS_STR(' '):
             // Proceed to the next iteration, which will hit the outer case
             // again
             break;
-          case TEK_SC_OS_STR('"'):
-          case TEK_SC_OS_STR('\''):
+          case TSC_OS_STR('"'):
+          case TSC_OS_STR('\''):
             // Fallthrough to same cases in outer switch
             fallthrough = true;
             break;
@@ -129,11 +126,11 @@ int main(int argc, char *argv[]) {
             break;
           }
           [[fallthrough]];
-        case TEK_SC_OS_STR('"'):
-        case TEK_SC_OS_STR('\''):
+        case TSC_OS_STR('"'):
+        case TSC_OS_STR('\''):
           auto const c = *cur;
           // Turn the opening quote into terminating null for current token
-          *cur++ = TEK_SC_OS_STR('\0');
+          *cur++ = TSC_OS_STR('\0');
           // Find the closing quote
           auto const closing = tscl_os_strchr(cur, c);
           if (!closing) {
@@ -149,7 +146,7 @@ int main(int argc, char *argv[]) {
           // token
           argv[argc++] = cur;
           // Null-terminate the token
-          *closing = TEK_SC_OS_STR('\0');
+          *closing = TSC_OS_STR('\0');
           cur = closing + 1;
           if (argc == sizeof argv / sizeof *argv) {
             cur = buf_end;
@@ -182,7 +179,7 @@ int main(int argc, char *argv[]) {
       if (atomic_load_explicit(&tscl_g_ctx.terminating, memory_order_relaxed)) {
         break;
       }
-    } // for (tek_sc_os_char buf[256];;)
+    } // for (tsc_os_char buf[256];;)
   } // if (argc > 1) else
   res = EXIT_SUCCESS;
 cleanup:

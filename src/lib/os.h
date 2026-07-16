@@ -19,13 +19,14 @@
 
 #include "tek-steamclient/base.h" // IWYU pragma: keep
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 
 #include <stdatomic.h> // IWYU pragma: keep
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h> // IWYU pragma: keep
+#include <stdlib.h>
 #include <time.h>
 
 //===-- OS-specific declarations ------------------------------------------===//
@@ -35,28 +36,31 @@
 #include <ioringapi.h>
 
 /// @def TSCI_OS_ERR_ALREADY_EXISTS
-/// @ref tek_sc_os_errc value indicating that target file/directory already
+/// @ref tsc_os_errc value indicating that target file/directory already
 ///    exists.
 #define TSCI_OS_ERR_ALREADY_EXISTS ERROR_ALREADY_EXISTS
 /// @def TSCI_OS_ERR_DIR_NOT_EMPTY
-/// @ref tek_sc_os_errc value indicating that target directory is not empty.
+/// @ref tsc_os_errc value indicating that target directory is not empty.
 #define TSCI_OS_ERR_DIR_NOT_EMPTY ERROR_DIR_NOT_EMPTY
 /// @def TSCI_OS_ERR_FILE_NOT_FOUND
-/// @ref tek_sc_os_errc value indicating that a file was not found.
+/// @ref tsc_os_errc value indicating that a file was not found.
 #define TSCI_OS_ERR_FILE_NOT_FOUND ERROR_FILE_NOT_FOUND
 /// @def TSCI_OS_ERR_NOT_SAME_DEV
-/// @ref tek_sc_os_errc value indicating that target location is on a different
+/// @ref tsc_os_errc value indicating that target location is on a different
 ///    device/filesystem.
 #define TSCI_OS_ERR_NOT_SAME_DEV ERROR_NOT_SAME_DEVICE
 /// @def TSCI_OS_INVALID_HANDLE
-/// Invalid value for @ref tek_sc_os_handle.
+/// Invalid value for @ref tsc_os_handle.
 #define TSCI_OS_INVALID_HANDLE INVALID_HANDLE_VALUE
 /// @def TSCI_OS_PATH_SEP_CHAR_STR
 /// Path separator character for current operating system as a string literal.
 #define TSCI_OS_PATH_SEP_CHAR_STR "\\"
 /// @def TSCI_OS_SNPRINTF
-/// snprintf-like function for @ref tek_sc_os_char string.
+/// snprintf-like function for @ref tsc_os_char string.
 #define TSCI_OS_SNPRINTF snwprintf
+/// @def TSCI_OS_STRLEN
+/// strlen-like function for @ref tsc_os_char string.
+#define TSCI_OS_STRLEN wcslen
 
 /// File access modes.
 enum tsci_os_file_access {
@@ -96,30 +100,34 @@ struct tsci_os_aio_ctx {
 #ifdef TSCB_IO_URING
 #include <liburing.h>
 #endif // def TSCB_IO_URING
+#include <string.h>
 
 /// @def TSCI_OS_ERR_ALREADY_EXISTS
-/// @ref tek_sc_os_errc value indicating that target file/directory already
+/// @ref tsc_os_errc value indicating that target file/directory already
 ///    exists.
 #define TSCI_OS_ERR_ALREADY_EXISTS EEXIST
 /// @def TSCI_OS_ERR_DIR_NOT_EMPTY
-/// @ref tek_sc_os_errc value indicating that target directory is not empty.
+/// @ref tsc_os_errc value indicating that target directory is not empty.
 #define TSCI_OS_ERR_DIR_NOT_EMPTY ENOTEMPTY
 /// @def TSCI_OS_ERR_FILE_NOT_FOUND
-/// @ref tek_sc_os_errc value indicating that a file was not found.
+/// @ref tsc_os_errc value indicating that a file was not found.
 #define TSCI_OS_ERR_FILE_NOT_FOUND ENOENT
 /// @def TSCI_OS_ERR_NOT_SAME_DEV
-/// @ref tek_sc_os_errc value indicating that target location is on a different
+/// @ref tsc_os_errc value indicating that target location is on a different
 ///    device/filesystem.
 #define TSCI_OS_ERR_NOT_SAME_DEV EXDEV
 /// @def TSCI_OS_INVALID_HANDLE
-/// Invalid value for @ref tek_sc_os_handle.
+/// Invalid value for @ref tsc_os_handle.
 #define TSCI_OS_INVALID_HANDLE -1
 /// @def TSCI_OS_PATH_SEP_CHAR_STR
 /// Path separator character for current operating system as a string literal.
 #define TSCI_OS_PATH_SEP_CHAR_STR "/"
 /// @def TSCI_OS_SNPRINTF
-/// snprintf-like function for @ref tek_sc_os_char string.
+/// snprintf-like function for @ref tsc_os_char string.
 #define TSCI_OS_SNPRINTF snprintf
+/// @def TSCI_OS_STRLEN
+/// strlen-like function for @ref tsc_os_char string.
+#define TSCI_OS_STRLEN strlen
 
 /// File access modes.
 enum tsci_os_file_access {
@@ -158,30 +166,34 @@ struct tsci_os_aio_ctx {
 
 #include <errno.h> // IWYU pragma: keep
 #include <fcntl.h>
+#include <string.h>
 
 /// @def TSCI_OS_ERR_ALREADY_EXISTS
-/// @ref tek_sc_os_errc value indicating that target file/directory already
+/// @ref tsc_os_errc value indicating that target file/directory already
 ///    exists.
 #define TSCI_OS_ERR_ALREADY_EXISTS EEXIST
 /// @def TSCI_OS_ERR_DIR_NOT_EMPTY
-/// @ref tek_sc_os_errc value indicating that target directory is not empty.
+/// @ref tsc_os_errc value indicating that target directory is not empty.
 #define TSCI_OS_ERR_DIR_NOT_EMPTY ENOTEMPTY
 /// @def TSCI_OS_ERR_FILE_NOT_FOUND
-/// @ref tek_sc_os_errc value indicating that a file was not found.
+/// @ref tsc_os_errc value indicating that a file was not found.
 #define TSCI_OS_ERR_FILE_NOT_FOUND ENOENT
 /// @def TSCI_OS_ERR_NOT_SAME_DEV
-/// @ref tek_sc_os_errc value indicating that target location is on a different
+/// @ref tsc_os_errc value indicating that target location is on a different
 ///    device/filesystem.
 #define TSCI_OS_ERR_NOT_SAME_DEV EXDEV
 /// @def TSCI_OS_INVALID_HANDLE
-/// Invalid value for @ref tek_sc_os_handle.
+/// Invalid value for @ref tsc_os_handle.
 #define TSCI_OS_INVALID_HANDLE -1
 /// @def TSCI_OS_PATH_SEP_CHAR_STR
 /// Path separator character for current operating system as a string literal.
 #define TSCI_OS_PATH_SEP_CHAR_STR "/"
 /// @def TSCI_OS_SNPRINTF
-/// snprintf-like function for @ref tek_sc_os_char string.
+/// snprintf-like function for @ref tsc_os_char string.
 #define TSCI_OS_SNPRINTF snprintf
+/// @def TSCI_OS_STRLEN
+/// strlen-like function for @ref tsc_os_char string.
+#define TSCI_OS_STRLEN strlen
 
 /// File access modes.
 enum tsci_os_file_access {
@@ -228,9 +240,9 @@ typedef struct tsci_os_aio_req tsci_os_aio_req;
 /// @copydoc tsci_os_aio_req
 struct tsci_os_aio_req {
   /// Handle for the file on which the operation was performed.
-  tek_sc_os_handle handle;
+  tsc_os_handle handle;
   /// Result code of the operation.
-  tek_sc_os_errc result;
+  tsc_os_errc result;
   /// On success, the number of bytes transferred by the operation.
   int bytes_transferred;
 };
@@ -241,10 +253,10 @@ typedef struct tsci_os_copy_args tsci_os_copy_args;
 struct tsci_os_copy_args {
   /// @ref tsci_os_file_copy_chunk: Handle for the file to copy the chunk from.
   /// @ref tsci_os_file_copy: Handle for the directory to copy the file from.
-  tek_sc_os_handle src_handle;
+  tsc_os_handle src_handle;
   /// @ref tsci_os_file_copy_chunk: Handle for the file to copy the chunk to.
   /// @ref tsci_os_file_copy: Handle for the directory to copy the file to.
-  tek_sc_os_handle tgt_handle;
+  tsc_os_handle tgt_handle;
   /// Value indicating whether source and target files/directories are located
   ///    on different filesystems. Used on Linux to switch to
   ///    `pread`+`pwrite`/`sendfile` immediately without attempting to use
@@ -257,7 +269,7 @@ struct tsci_os_copy_args {
   /// Size of the buffer pointed to by @ref buf, in bytes.
   size_t buf_size;
   /// Receives I/O error object if @ref tsci_os_file_copy fails.
-  tek_sc_err error;
+  tsc_res error;
 };
 
 /// Operating system version descriptor.
@@ -274,26 +286,36 @@ struct tsci_os_version {
 
 //===-- Functions ---------------------------------------------------------===//
 
-/// Create a @ref tek_sc_err out of a @ref tek_sc_errc and a
-///    @ref tek_sc_os_errc.
+/// Create a @ref tsc_res out of a @ref tsc_status and a
+///    @ref tsc_os_errc.
 ///
 /// @param prim
 ///    Primary error code.
 /// @param errc
 ///    OS error code.
-/// @return A @ref tek_sc_err for specified error codes.
-[[gnu::nothrow, gnu::const]]
-static inline tek_sc_err tsci_err_os(tek_sc_errc prim, tek_sc_os_errc errc) {
-  return
+/// @return A @ref tsc_res for specified error codes.
+[[gnu::nothrow]]
+static inline tsc_res tsci_err_os(tsc_status prim, tsc_os_errc errc) {
+
 #ifdef __cplusplus
-      {.type = TEK_SC_ERR_TYPE_os,
-       .primary = prim,
-       .auxiliary = static_cast<int>(errc),
-       .extra = 0,
-       .uri = nullptr};
+  auto const inner = reinterpret_cast<tsc_res *>(malloc(sizeof(tsc_res)));
+  if (inner) {
+    *inner = {.os = {.type = TSC_RES_TYPE_os,
+                     .errc = errc,
+                     .io_type = TSC_IO_TYPE_none,
+                     .path{}},
+              .inner{}};
+  }
+  return {.status{.type = TSC_RES_TYPE_status, .status = prim}, .inner = inner};
 #else  // def __cplusplus
-      (tek_sc_err){
-          .type = TEK_SC_ERR_TYPE_os, .primary = prim, .auxiliary = (int)errc};
+  tsc_res *const inner = malloc(sizeof *inner);
+  if (inner) {
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = TSC_IO_TYPE_none}};
+  }
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 #endif // def __cplusplus else
 }
 
@@ -308,15 +330,14 @@ extern "C" {
 /// @param handle
 ///    OS handle to close.
 [[gnu::visibility("internal"), gnu::fd_arg(1)]]
-void tsci_os_close_handle(
-    [[clang::release_handle("os")]] tek_sc_os_handle handle);
+void tsci_os_close_handle([[clang::release_handle("os")]] tsc_os_handle handle);
 
 /// Get path to the cache directory for current user.
 ///
 /// @return Path to the cache directory for current user, as a heap-allocated
 ///    null-terminated string, or `nullptr` on failure. The returned pointer
 ///    must be freed with `free` after use.
-[[gnu::visibility("internal")]] tek_sc_os_char *_Nullable tsci_os_get_cache_dir(
+[[gnu::visibility("internal")]] tsc_os_char *_Nullable tsci_os_get_cache_dir(
     void);
 
 /// Get the message for specified error code.
@@ -326,12 +347,12 @@ void tsci_os_close_handle(
 /// @return Human-readable message for @p errc, as a heap-allocated
 ///    null-terminated UTF-8 string. It must be freed with `free` after use.
 [[gnu::visibility("internal"), gnu::returns_nonnull]]
-char *_Nonnull tsci_os_get_err_msg(tek_sc_os_errc errc);
+char *_Nonnull tsci_os_get_err_msg(tsc_os_errc errc);
 
 /// Get the last error code set by a system call.
 ///
 /// @return OS-specific error code.
-[[gnu::visibility("internal")]] tek_sc_os_errc tsci_os_get_last_error(void);
+[[gnu::visibility("internal")]] tsc_os_errc tsci_os_get_last_error(void);
 
 /// Get the number of available logical processors in the system.
 ///
@@ -361,7 +382,7 @@ uint64_t tsci_os_get_ticks(void);
 ///    Thread name, as a null-terminated string.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
-void tsci_os_set_thread_name(const tek_sc_os_char *_Nonnull name);
+void tsci_os_set_thread_name(const tsc_os_char *_Nonnull name);
 
 //===-- I/O functions -----------------------------------------------------===//
 
@@ -376,11 +397,10 @@ void tsci_os_set_thread_name(const tek_sc_os_char *_Nonnull name);
 ///    OS error code.
 /// @param io_type
 ///    Type of the I/O operation that failed.
-/// @return A @ref tek_sc_err describing the I/O error.
+/// @return A @ref tsc_res describing the I/O error.
 [[gnu::visibility("internal"), gnu::fd_arg(1)]]
-tek_sc_err tsci_os_io_err([[clang::use_handle("os")]] tek_sc_os_handle handle,
-                          tek_sc_errc prim, tek_sc_os_errc errc,
-                          tek_sc_err_io_type io_type);
+tsc_res tsci_os_io_err([[clang::use_handle("os")]] tsc_os_handle handle,
+                       tsc_status prim, tsc_os_errc errc, tsc_io_type io_type);
 
 /// Create an I/O error object for specified parent directory handle,
 ///     file/directory name, and OS error code.
@@ -396,13 +416,13 @@ tek_sc_err tsci_os_io_err([[clang::use_handle("os")]] tek_sc_os_handle handle,
 ///    OS error code.
 /// @param io_type
 ///    Type of the I/O operation that failed.
-/// @return A @ref tek_sc_err describing the I/O error.
+/// @return A @ref tsc_res describing the I/O error.
 [[gnu::visibility("internal"), gnu::nonnull(2), gnu::fd_arg(1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
-tek_sc_err tsci_os_io_err_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name, tek_sc_errc prim, tek_sc_os_errc errc,
-    tek_sc_err_io_type io_type);
+tsc_res
+tsci_os_io_err_at([[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+                  const tsc_os_char *_Nonnull name, tsc_status prim,
+                  tsc_os_errc errc, tsc_io_type io_type);
 
 /// Check if a file/subdirectory with specified name exists at specified
 ///    directory.
@@ -415,9 +435,9 @@ tek_sc_err tsci_os_io_err_at(
 ///    it doesn't, other OS error code values if an error occurs.
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
-tek_sc_os_errc tsci_os_path_exists_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+tsc_os_errc tsci_os_path_exists_at(
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name);
 
 //===--- Diectory create/open ---------------------------------------------===//
 
@@ -431,7 +451,7 @@ tek_sc_os_errc tsci_os_path_exists_at(
 ///    after use.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1), clang::acquire_handle("os")]]
-tek_sc_os_handle tsci_os_dir_create(const tek_sc_os_char *_Nonnull path);
+tsc_os_handle tsci_os_dir_create(const tsc_os_char *_Nonnull path);
 
 /// Open a subdirectory at specified directory, or create it if it doesn't
 ///    exist.
@@ -447,9 +467,9 @@ tek_sc_os_handle tsci_os_dir_create(const tek_sc_os_char *_Nonnull path);
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
   clang::acquire_handle("os")]]
-tek_sc_os_handle tsci_os_dir_create_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+tsc_os_handle tsci_os_dir_create_at(
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name);
 
 /// Open a subdirectory at specified directory.
 ///
@@ -464,9 +484,9 @@ tek_sc_os_handle tsci_os_dir_create_at(
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
   clang::acquire_handle("os")]]
-tek_sc_os_handle tsci_os_dir_open_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+tsc_os_handle
+tsci_os_dir_open_at([[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+                    const tsc_os_char *_Nonnull name);
 
 //===--- Directory move/delete --------------------------------------------===//
 
@@ -482,10 +502,9 @@ tek_sc_os_handle tsci_os_dir_open_at(
 ///    @ref tsci_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::fd_arg(2), gnu::nonnull(3),
   gnu::access(read_only, 3), gnu::null_terminated_string_arg(3)]]
-bool tsci_os_dir_move(
-    [[clang::use_handle("os")]] tek_sc_os_handle src_dir_handle,
-    [[clang::use_handle("os")]] tek_sc_os_handle tgt_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+bool tsci_os_dir_move([[clang::use_handle("os")]] tsc_os_handle src_dir_handle,
+                      [[clang::use_handle("os")]] tsc_os_handle tgt_dir_handle,
+                      const tsc_os_char *_Nonnull name);
 
 /// Mark a subdirectory of specified directory for deletion after all active
 ///    handles for it are closed, if the subdirectory is empty.
@@ -499,8 +518,8 @@ bool tsci_os_dir_move(
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
 bool tsci_os_dir_delete_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name);
 
 /// Recursively delete a subdirectory of specified directory.
 ///
@@ -510,12 +529,12 @@ bool tsci_os_dir_delete_at(
 ///    Name of the subdirectory to delete, as a null-terminated string.
 /// @param errc
 ///    Primary error code to return in the error in case of failure.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
-tek_sc_err tsci_os_dir_delete_at_rec(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name, tek_sc_errc errc);
+tsc_res tsci_os_dir_delete_at_rec(
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name, tsc_status errc);
 
 //===--- File create/open -------------------------------------------------===//
 
@@ -536,9 +555,9 @@ tek_sc_err tsci_os_dir_delete_at_rec(
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
   clang::acquire_handle("os")]]
-tek_sc_os_handle tsci_os_file_create_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name, tsci_os_file_access access,
+tsc_os_handle tsci_os_file_create_at(
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name, tsci_os_file_access access,
     tsci_os_file_opt options);
 
 /// Open a file at specified directory.
@@ -558,9 +577,9 @@ tek_sc_os_handle tsci_os_file_create_at(
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
   clang::acquire_handle("os")]]
-tek_sc_os_handle tsci_os_file_open_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name, tsci_os_file_access access,
+tsc_os_handle tsci_os_file_open_at(
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name, tsci_os_file_access access,
     tsci_os_file_opt options);
 
 //===--- File read/write --------------------------------------------------===//
@@ -577,7 +596,7 @@ tek_sc_os_handle tsci_os_file_open_at(
 ///    @ref tsci_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg_read(1), gnu::nonnull(2),
   gnu::access(write_only, 2, 3)]]
-bool tsci_os_file_read([[clang::use_handle("os")]] tek_sc_os_handle handle,
+bool tsci_os_file_read([[clang::use_handle("os")]] tsc_os_handle handle,
                        void *_Nonnull buf, size_t n);
 
 /// Read data from file at specified offset. Exactly @p n bytes will be read.
@@ -594,7 +613,7 @@ bool tsci_os_file_read([[clang::use_handle("os")]] tek_sc_os_handle handle,
 ///    @ref tsci_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg_read(1), gnu::nonnull(2),
   gnu::access(write_only, 2, 3)]]
-bool tsci_os_file_read_at([[clang::use_handle("os")]] tek_sc_os_handle handle,
+bool tsci_os_file_read_at([[clang::use_handle("os")]] tsc_os_handle handle,
                           void *_Nonnull buf, size_t n, int64_t offset);
 
 /// Write data to file. Exactly @p n bytes will be written.
@@ -609,7 +628,7 @@ bool tsci_os_file_read_at([[clang::use_handle("os")]] tek_sc_os_handle handle,
 ///    @ref tsci_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg_write(1), gnu::nonnull(2),
   gnu::access(read_only, 2, 3)]]
-bool tsci_os_file_write([[clang::use_handle("os")]] tek_sc_os_handle handle,
+bool tsci_os_file_write([[clang::use_handle("os")]] tsc_os_handle handle,
                         const void *_Nonnull buf, size_t n);
 
 /// Write data to file at specified offset. Exactly @p n bytes will be written.
@@ -626,7 +645,7 @@ bool tsci_os_file_write([[clang::use_handle("os")]] tek_sc_os_handle handle,
 ///    @ref tsci_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg_write(1), gnu::nonnull(2),
   gnu::access(read_only, 2, 3)]]
-bool tsci_os_file_write_at([[clang::use_handle("os")]] tek_sc_os_handle handle,
+bool tsci_os_file_write_at([[clang::use_handle("os")]] tsc_os_handle handle,
                            const void *_Nonnull buf, size_t n, int64_t offset);
 
 //===--- File get/set size ------------------------------------------------===//
@@ -638,8 +657,7 @@ bool tsci_os_file_write_at([[clang::use_handle("os")]] tek_sc_os_handle handle,
 /// @return Size of the file in bytes, or `SIZE_MAX` if the function fails. Use
 ///    @ref tsci_os_get_last_error to get the error code.
 [[gnu::visibility("internal"), gnu::fd_arg_read(1)]]
-size_t
-tsci_os_file_get_size([[clang::use_handle("os")]] tek_sc_os_handle handle);
+size_t tsci_os_file_get_size([[clang::use_handle("os")]] tsc_os_handle handle);
 
 /// Get the size of file by its parent directory handle and name.
 ///
@@ -652,8 +670,8 @@ tsci_os_file_get_size([[clang::use_handle("os")]] tek_sc_os_handle handle);
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
 size_t tsci_os_file_get_size_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name);
 
 /// Truncate file to specified size.
 ///
@@ -664,7 +682,7 @@ size_t tsci_os_file_get_size_at(
 /// @return Value indicating whether the function succeeded. Use
 ///    @ref tsci_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg_write(1)]]
-bool tsci_os_file_truncate([[clang::use_handle("os")]] tek_sc_os_handle handle,
+bool tsci_os_file_truncate([[clang::use_handle("os")]] tsc_os_handle handle,
                            int64_t new_size);
 
 //===--- File apply flags -------------------------------------------------===//
@@ -678,9 +696,8 @@ bool tsci_os_file_truncate([[clang::use_handle("os")]] tek_sc_os_handle handle,
 /// @return Value indicating whether the function succeeded. Use
 ///    @ref tsci_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg(1)]]
-bool tsci_os_file_apply_flags(
-    [[clang::use_handle("os")]] tek_sc_os_handle handle,
-    tek_sc_dm_file_flag flags);
+bool tsci_os_file_apply_flags([[clang::use_handle("os")]] tsc_os_handle handle,
+                              tek_sc_dm_file_flag flags);
 
 /// Apply depot manifest flags to specified file by its parent directory handle
 ///    and name.
@@ -696,8 +713,8 @@ bool tsci_os_file_apply_flags(
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
 bool tsci_os_file_apply_flags_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name, tek_sc_dm_file_flag flags);
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name, tek_sc_dm_file_flag flags);
 
 //===--- File copy/move ---------------------------------------------------===//
 
@@ -733,8 +750,8 @@ bool tsci_os_file_copy_chunk(tsci_os_copy_args *_Nonnull args,
 [[gnu::visibility("internal"), gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
 bool tsci_os_file_copy(tsci_os_copy_args *_Nonnull args,
-                       const tek_sc_os_char *_Nonnull name, int64_t size,
-                       tek_sc_errc errc);
+                       const tsc_os_char *_Nonnull name, int64_t size,
+                       tsc_status errc);
 
 /// Move specified file from one directory to another.
 ///
@@ -748,10 +765,9 @@ bool tsci_os_file_copy(tsci_os_copy_args *_Nonnull args,
 ///    @ref tsci_os_get_last_error to get the error code in case of failure.
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::fd_arg(2), gnu::nonnull(3),
   gnu::access(read_only, 3), gnu::null_terminated_string_arg(3)]]
-bool tsci_os_file_move(
-    [[clang::use_handle("os")]] tek_sc_os_handle src_dir_handle,
-    [[clang::use_handle("os")]] tek_sc_os_handle tgt_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+bool tsci_os_file_move([[clang::use_handle("os")]] tsc_os_handle src_dir_handle,
+                       [[clang::use_handle("os")]] tsc_os_handle tgt_dir_handle,
+                       const tsc_os_char *_Nonnull name);
 
 //===--- File delete ------------------------------------------------------===//
 
@@ -767,8 +783,8 @@ bool tsci_os_file_move(
 [[gnu::visibility("internal"), gnu::fd_arg(1), gnu::nonnull(2),
   gnu::access(read_only, 2), gnu::null_terminated_string_arg(2)]]
 bool tsci_os_file_delete_at(
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name);
 
 //===--- Symbolic link ----------------------------------------------------===//
 
@@ -786,9 +802,9 @@ bool tsci_os_file_delete_at(
   gnu::null_terminated_string_arg(1), gnu::fd_arg(2), gnu::access(read_only, 3),
   gnu::null_terminated_string_arg(3)]]
 bool tsci_os_symlink_at(
-    const tek_sc_os_char *_Nonnull target,
-    [[clang::use_handle("os")]] tek_sc_os_handle parent_dir_handle,
-    const tek_sc_os_char *_Nonnull name);
+    const tsc_os_char *_Nonnull target,
+    [[clang::use_handle("os")]] tsc_os_handle parent_dir_handle,
+    const tsc_os_char *_Nonnull name);
 
 //===-- Asynchronous I/O functions ----------------------------------------===//
 
@@ -803,13 +819,13 @@ bool tsci_os_symlink_at(
 ///    (read to/written from).
 /// @param buffer_size
 ///    Size of the buffer pointed to by @p buffer, in bytes.
-/// @return A @ref tek_sc_os_errc indicating the result of operation.
+/// @return A @ref tsc_os_errc indicating the result of operation.
 ///    Successfully initialized context must be destroyed with
 ///    @ref tsci_os_aio_tctx_destroy after use.
 [[gnu::visibility("internal"), gnu::nonnull(1, 3), gnu::access(read_write, 1),
   gnu::access(none, 3, 4)]]
-tek_sc_os_errc tsci_os_aio_ctx_init(tsci_os_aio_ctx *_Nonnull ctx, int num_reqs,
-                                    void *_Nonnull buffer, size_t buffer_size);
+tsc_os_errc tsci_os_aio_ctx_init(tsci_os_aio_ctx *_Nonnull ctx, int num_reqs,
+                                 void *_Nonnull buffer, size_t buffer_size);
 
 /// Destroy an asynchronous I/O context.
 ///
@@ -825,12 +841,12 @@ void tsci_os_aio_ctx_destroy(tsci_os_aio_ctx *_Nonnull ctx);
 ///    Pointer to the asynchronous I/O context to register file on.
 /// @param handle
 ///    Handle for the file to register.
-/// @return A @ref tek_sc_os_errc indicating the result of operation.
+/// @return A @ref tsc_os_errc indicating the result of operation.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_write, 1),
   gnu::fd_arg(2)]]
-tek_sc_os_errc
+tsc_os_errc
 tsci_os_aio_register_file(tsci_os_aio_ctx *_Nonnull ctx,
-                          [[clang::use_handle("os")]] tek_sc_os_handle handle);
+                          [[clang::use_handle("os")]] tsc_os_handle handle);
 
 /// Submit a request to perform asynchronous read of data from currently
 ///    registered file at specified offset.
@@ -849,14 +865,14 @@ tsci_os_aio_register_file(tsci_os_aio_ctx *_Nonnull ctx,
 ///    If `false` and OS supports it, the request won't be submitted to the
 ///    kernel immediately, instead it'll stay in the queue until
 ///    @ref tsci_os_aio_get_compls is called.
-/// @return A @ref tek_sc_os_errc indicating the result of submission.
+/// @return A @ref tsc_os_errc indicating the result of submission.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 3),
   gnu::access(read_write, 1), gnu::access(read_write, 2),
   gnu::access(write_only, 3, 4)]]
-tek_sc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *_Nonnull ctx,
-                                       tsci_os_aio_req *_Nonnull req,
-                                       void *_Nonnull buf, size_t n,
-                                       int64_t offset, bool submit);
+tsc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *_Nonnull ctx,
+                                    tsci_os_aio_req *_Nonnull req,
+                                    void *_Nonnull buf, size_t n,
+                                    int64_t offset, bool submit);
 
 /// Submit a request to perform asynchronous write of data to currently
 ///    registered file at specified offset.
@@ -875,14 +891,14 @@ tek_sc_os_errc tsci_os_aio_submit_read(tsci_os_aio_ctx *_Nonnull ctx,
 ///    If `false` and OS supports it, the request won't be submitted to the
 ///    kernel immediatly, instead it'll stay in the queue until
 ///    @ref tsci_os_aio_get_compls is called.
-/// @return A @ref tek_sc_os_errc indicating the result of submission.
+/// @return A @ref tsc_os_errc indicating the result of submission.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2, 3),
   gnu::access(read_write, 1), gnu::access(read_write, 2),
   gnu::access(read_only, 3, 4)]]
-tek_sc_os_errc tsci_os_aio_submit_write(tsci_os_aio_ctx *_Nonnull ctx,
-                                        tsci_os_aio_req *_Nonnull req,
-                                        const void *_Nonnull buf, size_t n,
-                                        int64_t offset, bool submit);
+tsc_os_errc tsci_os_aio_submit_write(tsci_os_aio_ctx *_Nonnull ctx,
+                                     tsci_os_aio_req *_Nonnull req,
+                                     const void *_Nonnull buf, size_t n,
+                                     int64_t offset, bool submit);
 
 /// Submit all pending requests to the kernel and wait until at least
 ///    @p num_wait completions are available on the context, then peek up to
@@ -961,7 +977,7 @@ void tsci_os_futex_wake(_Atomic(uint32_t) *_Nonnull addr);
 ///    string.
 [[gnu::visibility("internal"), gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
-int tsci_os_pstr_strlen(const tek_sc_os_char *_Nonnull pstr);
+int tsci_os_pstr_strlen(const tsc_os_char *_Nonnull pstr);
 
 /// Convert a null-terminated pathname string to a UTF-8 string.
 ///
@@ -972,8 +988,7 @@ int tsci_os_pstr_strlen(const tek_sc_os_char *_Nonnull pstr);
 /// @return The number of bytes written to @p str.
 [[gnu::visibility("internal"), gnu::nonnull(1, 2), gnu::access(read_only, 1),
   gnu::access(write_only, 2), gnu::null_terminated_string_arg(1)]]
-int tsci_os_pstr_to_str(const tek_sc_os_char *_Nonnull pstr,
-                        char *_Nonnull str);
+int tsci_os_pstr_to_str(const tsc_os_char *_Nonnull pstr, char *_Nonnull str);
 
 /// Get the number of pathname characters required to represent specified UTF-8
 ///    string.
@@ -998,7 +1013,7 @@ int tsci_os_str_pstrlen(const char *_Nonnull str, int len);
 [[gnu::visibility("internal"), gnu::nonnull(1, 3), gnu::access(read_only, 1, 2),
   gnu::access(write_only, 3)]]
 int tsci_os_str_to_pstr(const char *_Nonnull str, int len,
-                        tek_sc_os_char *_Nonnull pstr);
+                        tsc_os_char *_Nonnull pstr);
 
 #ifdef __cplusplus
 } // extern "C"

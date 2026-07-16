@@ -1,6 +1,6 @@
 //===-- depot_patch.c - Steam depot patch API implementation --------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -22,7 +22,7 @@
 
 #include "common/error.h"
 #include "os.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "zlib_api.h"
 
 #include <stdint.h>
@@ -71,10 +71,9 @@ struct tscp_sdp_chunk {
 /// Create a patch deserialization error.
 ///
 /// @param errc Error code identifying failed operation.
-/// @return A @ref tek_sc_err for specified patch deserialization error.
-[[gnu::const]]
-static inline tek_sc_err tscp_desdp_err(tek_sc_errc errc) {
-  return tsc_err_sub(TEK_SC_ERRC_patch_deserialize, errc);
+/// @return A @ref tsc_res for specified patch deserialization error.
+static inline tsc_res tscp_desdp_err(tsc_status errc) {
+  return tsc_mkres_sub(TSC_STATUS_patch_deserialize, errc);
 }
 
 //===-- Public functions --------------------------------------------------===//
@@ -114,24 +113,24 @@ int tek_sc_dp_serialize(const tek_sc_depot_patch *patch, void *buf,
   return 0;
 }
 
-tek_sc_err tek_sc_dp_deserialize(const void *buf, int buf_size,
-                                 const tek_sc_depot_manifest *source_manifest,
-                                 const tek_sc_depot_manifest *target_manifest,
-                                 tek_sc_depot_patch *patch) {
+tsc_res tek_sc_dp_deserialize(const void *buf, int buf_size,
+                              const tek_sc_depot_manifest *source_manifest,
+                              const tek_sc_depot_manifest *target_manifest,
+                              tek_sc_depot_patch *patch) {
   if (buf_size < (int)sizeof(tscp_sdp_hdr)) {
-    return tscp_desdp_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desdp_err(TSC_STATUS_invalid_data);
   }
   const tscp_sdp_hdr *const hdr = buf;
   // Verify CRC32
   if (hdr->crc != tsci_z_crc32(tsci_z_crc32(0, nullptr, 0),
                                buf + sizeof hdr->crc,
                                buf_size - sizeof hdr->crc)) {
-    return tscp_desdp_err(TEK_SC_ERRC_crc_mismatch);
+    return tscp_desdp_err(TSC_STATUS_crc_mismatch);
   }
   // Read header
   if (hdr->src_manifest_id != source_manifest->id ||
       hdr->tgt_manifest_id != target_manifest->id) {
-    return tscp_desdp_err(TEK_SC_ERRC_patch_manifests_mismatch);
+    return tscp_desdp_err(TSC_STATUS_patch_manifests_mismatch);
   }
   patch->source_manifest = source_manifest;
   patch->target_manifest = target_manifest;
@@ -141,13 +140,13 @@ tek_sc_err tek_sc_dp_deserialize(const void *buf, int buf_size,
   auto const sdp_chunks = (const tscp_sdp_chunk *)(hdr + 1);
   const void *const sdp_delta_chunks = sdp_chunks + hdr->num_chunks;
   if (buf_size < (sdp_delta_chunks + hdr->delta_size - buf)) {
-    return tscp_desdp_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desdp_err(TSC_STATUS_invalid_data);
   }
   // Allocate the patch buffer
   patch->chunks = tsci_os_mem_alloc(sizeof *patch->chunks * hdr->num_chunks +
                                     hdr->delta_size);
   if (!patch->chunks) {
-    return tsci_err_os(TEK_SC_ERRC_patch_deserialize, tsci_os_get_last_error());
+    return tsci_err_os(TSC_STATUS_patch_deserialize, tsci_os_get_last_error());
   }
   void *const delta_chunks = patch->chunks + hdr->num_chunks;
   // Read chunks
@@ -162,7 +161,7 @@ tek_sc_err tek_sc_dp_deserialize(const void *buf, int buf_size,
   }
   // Read delta chunks
   memcpy(delta_chunks, sdp_delta_chunks, hdr->delta_size);
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 void tek_sc_dp_free(tek_sc_depot_patch *patch) {

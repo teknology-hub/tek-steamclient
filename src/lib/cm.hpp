@@ -20,7 +20,7 @@
 #include "os.h"
 #include "tek-steamclient/base.h" // IWYU pragma: keep
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "tek/steamclient/cm/emsg.pb.h"
 #include "tek/steamclient/cm/message_header.pb.h"
 #include "ws_close_code.h"
@@ -32,6 +32,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <curl/curl.h>
 #include <forward_list>
 #include <google/protobuf/message_lite.h>
@@ -239,7 +240,7 @@ private:
   int num_conn_retries{};
   /// If a disconnection is initiated due to a CM server's response, this field
   ///    will contain it.
-  tek_sc_errc disconnection_reason;
+  tsc_status disconnection_reason;
   /// Pointer to the futex that will be set to 1 and waken when destroying the
   ///    instance.
   std::atomic<std::atomic_uint32_t *> destroy_futex{};
@@ -310,13 +311,13 @@ public:
   ///    Pointer to the CM client instance to connect.
   /// @param connection_cb
   ///    Pointer to the function that will be called when connection attempt
-  ///    succeeds or fails. `data` will point to a @ref tek_sc_err indicating
+  ///    succeeds or fails. `data` will point to a @ref tsc_res indicating
   ///    the result.
   /// @param fetch_timeout_ms
   ///    Timeout for fetching the server list, in milliseconds.
   /// @param disconnection_cb
   ///    Pointer to the function that will be called after disconnection from
-  ///    the server. `data` will point to a @ref tek_sc_err indicating the
+  ///    the server. `data` will point to a @ref tsc_res indicating the
   ///    disconnection reason.
   [[gnu::nonnull(2, 4), clang::callback(connection_cb, __, __, __)]]
   void connect(cb_func *_Nonnull connection_cb, long fetch_timeout_ms,
@@ -375,14 +376,14 @@ public:
   ///    Message payload type.
   /// @param [in, out] message
   ///    Message to send.
-  /// @return A @ref tek_sc_err indicating the result of operation.
-  template <tek_sc_errc errc, typename T>
+  /// @return A @ref tsc_res indicating the result of operation.
+  template <tsc_status errc, typename T>
     requires std::derived_from<T, google::protobuf::MessageLite>
-  tek_sc_err send_message(message<T> &&msg) {
+  tsc_res send_message(message<T> &&msg) {
     std::size_t msg_size;
     auto buf{serialize_message(std::move(msg), msg_size)};
     if (!buf) {
-      return tsc_err_sub(errc, TEK_SC_ERRC_protobuf_serialize);
+      return tsc_mkres_sub(errc, TSC_STATUS_protobuf_serialize);
     }
     // Submit the message to the queue
     send_msg({.buf{std::move(buf)},
@@ -393,7 +394,7 @@ public:
               .timer_cb{},
               .timeout{},
               .data{}});
-    return tsc_err_ok();
+    return tsc_mkres_ok();
   }
 
   /// Send a message to the CM server and register its response await entry.
@@ -408,15 +409,15 @@ public:
   ///    Response message await entry to register before sending the message.
   /// @param timeout_ms
   ///    Timeout for response message, in milliseconds.
-  /// @return A @ref tek_sc_err indicating the result of operation.
-  template <tek_sc_errc errc, typename T>
+  /// @return A @ref tsc_res indicating the result of operation.
+  template <tsc_status errc, typename T>
     requires std::derived_from<T, google::protobuf::MessageLite>
-  tek_sc_err send_message(message<T> &&msg, msg_await_entry &entry,
-                          std::uint64_t timeout_ms) {
+  tsc_res send_message(message<T> &&msg, msg_await_entry &entry,
+                       std::uint64_t timeout_ms) {
     std::size_t msg_size;
     auto buf{serialize_message(std::move(msg), msg_size)};
     if (!buf) {
-      return tsc_err_sub(errc, TEK_SC_ERRC_protobuf_serialize);
+      return tsc_mkres_sub(errc, TSC_STATUS_protobuf_serialize);
     }
     // Submit the message to the queue
     send_msg(
@@ -457,7 +458,7 @@ public:
              },
          .timeout = timeout_ms,
          .data = &entry});
-    return tsc_err_ok();
+    return tsc_mkres_ok();
   }
 
   /// Setup a response message await entry.
@@ -511,20 +512,21 @@ namespace tek::steamclient::cm {
 
 //===-- Functions ---------------------------------------------------------===//
 
-/// Create a @ref tek_sc_err out of a @ref tek_sc_errc and a
+/// Create a @ref tsc_res out of a @ref tsc_status and a
 ///    @ref tek_sc_cm_eresult error codes.
 ///
 /// @param prim
 ///    Primary error code.
 /// @param errc
 ///    A EResult value.
-/// @return A @ref tek_sc_err for specified error codes.
-constexpr tek_sc_err err(tek_sc_errc prim, tek_sc_cm_eresult errc) noexcept {
-  return {.type = TEK_SC_ERR_TYPE_steam_cm,
-          .primary = prim,
-          .auxiliary = errc,
-          .extra{},
-          .uri{}};
+/// @return A @ref tsc_res for specified error codes.
+inline tsc_res err(tsc_status prim, tek_sc_cm_eresult errc) noexcept {
+  const auto inner{reinterpret_cast<tsc_res *>(std::malloc(sizeof(tsc_res)))};
+  if (inner) {
+    *inner = {.cm = {.type = TSC_RES_TYPE_cm, .eresult = errc}, .inner{}};
+  }
+  return {.status = {.type = TSC_RES_TYPE_status, .status = prim},
+          .inner = inner};
 }
 
 /// Generate next unique job ID.

@@ -18,7 +18,7 @@
 #include "common/error.h"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "tek/steamclient/cm/emsg.pb.h"
 #include "tek/steamclient/cm/message_header.pb.h"
 #include "tek/steamclient/cm/msg_payloads/heartbeat.pb.h"
@@ -61,7 +61,7 @@ static void timeout(uv_timer_t *_Nonnull timer) {
       uv_handle_get_data(reinterpret_cast<const uv_handle_t *>(timer)))};
   auto &conn{entry.conn};
   conn.sign_in_entry.store(nullptr, std::memory_order::relaxed);
-  auto res{tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_cm_timeout)};
+  auto res{tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_cm_timeout)};
   entry.cb(&conn, &res, conn.user_data);
   uv_close(reinterpret_cast<uv_handle_t *>(timer), close_cb);
 }
@@ -94,7 +94,7 @@ void cm_conn::handle_logon(const MessageHeader &header, const void *data,
   msg_payloads::LogonResponse payload;
   if (!payload.ParseFromArray(data, size)) {
     auto res{
-        tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_protobuf_deserialize)};
+        tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_protobuf_deserialize)};
     cb(&*this, &res, user_data);
     return;
   }
@@ -124,15 +124,15 @@ void cm_conn::handle_logon(const MessageHeader &header, const void *data,
             reinterpret_cast<cm_conn *>(
                 uv_handle_get_data(
                     reinterpret_cast<const uv_handle_t *>(timer)))
-                ->send_message<TEK_SC_ERRC_ok>(std::move(msg));
+                ->send_message<TSC_STATUS_ok>(std::move(msg));
           },
           payload.heartbeat_seconds() * 1000,
           payload.heartbeat_seconds() * 1000);
     }
   }
   auto res{eresult == TEK_SC_CM_ERESULT_ok
-               ? tsc_err_ok()
-               : err(TEK_SC_ERRC_cm_sign_in, eresult)};
+               ? tsc_mkres_ok()
+               : err(TSC_STATUS_cm_sign_in, eresult)};
   cb(&*this, &res, user_data);
 }
 
@@ -154,20 +154,20 @@ void tek_sc_cm_sign_in(tek_sc_cm_client *client, const char *token,
     return;
   }
   if (cur_conn_state < conn_state::connected) {
-    auto res{tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_cm_not_connected)};
+    auto res{tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_cm_not_connected)};
     cb(&conn, &res, conn.user_data);
     return;
   }
   // Check if the token is valid
   const auto token_info{tek_sc_cm_parse_auth_token(token)};
   if (!token_info.steam_id) {
-    auto res{tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_cm_token_invalid)};
+    auto res{tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_cm_token_invalid)};
     cb(&conn, &res, conn.user_data);
     return;
   }
   if (token_info.expires <
       std::chrono::system_clock::to_time_t(std::chrono::system_clock::now())) {
-    auto res{tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_cm_token_expired)};
+    auto res{tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_cm_token_expired)};
     cb(&conn, &res, conn.user_data);
     return;
   }
@@ -184,7 +184,7 @@ void tek_sc_cm_sign_in(tek_sc_cm_client *client, const char *token,
   auto buf{conn.serialize_message(std::move(msg), msg_size)};
   if (!buf) {
     auto res{
-        tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_protobuf_serialize)};
+        tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_protobuf_serialize)};
     cb(&conn, &res, conn.user_data);
     return;
   }
@@ -195,7 +195,7 @@ void tek_sc_cm_sign_in(tek_sc_cm_client *client, const char *token,
           expected, entry, std::memory_order::release,
           std::memory_order::relaxed)) {
     delete entry;
-    auto res{tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_cm_another_auth)};
+    auto res{tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_cm_another_auth)};
     cb(&conn, &res, conn.user_data);
     return;
   }
@@ -220,7 +220,7 @@ void tek_sc_cm_sign_in_anon(tek_sc_cm_client *client,
     return;
   }
   if (cur_conn_state < conn_state::connected) {
-    auto res{tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_cm_not_connected)};
+    auto res{tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_cm_not_connected)};
     cb(&conn, &res, conn.user_data);
     return;
   }
@@ -235,7 +235,7 @@ void tek_sc_cm_sign_in_anon(tek_sc_cm_client *client,
   auto buf{conn.serialize_message(std::move(msg), msg_size)};
   if (!buf) {
     auto res{
-        tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_protobuf_serialize)};
+        tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_protobuf_serialize)};
     cb(&conn, &res, conn.user_data);
     return;
   }
@@ -246,7 +246,7 @@ void tek_sc_cm_sign_in_anon(tek_sc_cm_client *client,
           expected, entry, std::memory_order::release,
           std::memory_order::relaxed)) {
     delete entry;
-    auto res{tsc_err_sub(TEK_SC_ERRC_cm_sign_in, TEK_SC_ERRC_cm_another_auth)};
+    auto res{tsc_mkres_sub(TSC_STATUS_cm_sign_in, TSC_STATUS_cm_another_auth)};
     cb(&conn, &res, conn.user_data);
     return;
   }

@@ -1,6 +1,6 @@
 //===-- depot_delta.c - depot delta API implementation --------------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -26,7 +26,7 @@
 #include "common/error.h"
 #include "os.h"
 #include "tek-steamclient/base.h" // IWYU pragma: keep
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "zlib_api.h"
 
 #include <stdint.h>
@@ -511,11 +511,10 @@ static void tscp_dd_write_dir(tscp_dd_write_ctx *_Nonnull ctx,
 /// Create a delta deserialization error.
 ///
 /// @param errc Error code identifying failed operation.
-/// @return A @ref tek_sc_err for specified delta deserialization
+/// @return A @ref tsc_res for specified delta deserialization
 /// error.
-[[gnu::const]]
-static inline tek_sc_err tscp_desdd_err(tek_sc_errc errc) {
-  return tsc_err_sub(TEK_SC_ERRC_delta_deserialize, errc);
+static inline tsc_res tscp_desdd_err(tsc_status errc) {
+  return tsc_mkres_sub(TSC_STATUS_delta_deserialize, errc);
 }
 
 /// Set correct entry pointers in specified directory by doing tree walking.
@@ -699,38 +698,38 @@ int tek_sc_dd_serialize(const tek_sc_depot_delta *delta, void *buf,
   return 0;
 }
 
-tek_sc_err tek_sc_dd_deserialize(const void *buf, int buf_size,
-                                 const tek_sc_depot_manifest *source_manifest,
-                                 const tek_sc_depot_manifest *target_manifest,
-                                 const tek_sc_depot_patch *patch,
-                                 tek_sc_depot_delta *delta) {
+tsc_res tek_sc_dd_deserialize(const void *buf, int buf_size,
+                              const tek_sc_depot_manifest *source_manifest,
+                              const tek_sc_depot_manifest *target_manifest,
+                              const tek_sc_depot_patch *patch,
+                              tek_sc_depot_delta *delta) {
   if (buf_size < (int)sizeof(tscp_sdd_hdr)) {
-    return tscp_desdd_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desdd_err(TSC_STATUS_invalid_data);
   }
   const tscp_sdd_hdr *const hdr = buf;
   // Verify CRC32
   if (hdr->crc != tsci_z_crc32(tsci_z_crc32(0, nullptr, 0),
                                buf + sizeof hdr->crc,
                                buf_size - sizeof hdr->crc)) {
-    return tscp_desdd_err(TEK_SC_ERRC_crc_mismatch);
+    return tscp_desdd_err(TSC_STATUS_crc_mismatch);
   }
   // Verify that correct manifests and patch are provided
   if (hdr->src_manifest_id) {
     if (!source_manifest || hdr->src_manifest_id != source_manifest->id) {
-      return tscp_desdd_err(TEK_SC_ERRC_delta_manifests_mismatch);
+      return tscp_desdd_err(TSC_STATUS_delta_manifests_mismatch);
     }
     delta->source_manifest = source_manifest;
   } else {
     delta->source_manifest = nullptr;
   }
   if (hdr->tgt_manifest_id != target_manifest->id) {
-    return tscp_desdd_err(TEK_SC_ERRC_delta_manifests_mismatch);
+    return tscp_desdd_err(TSC_STATUS_delta_manifests_mismatch);
   }
   delta->target_manifest = target_manifest;
   if (hdr->patch_required) {
     if (!patch || patch->source_manifest != source_manifest ||
         patch->target_manifest != target_manifest) {
-      return tscp_desdd_err(TEK_SC_ERRC_delta_patch_mismatch);
+      return tscp_desdd_err(TSC_STATUS_delta_patch_mismatch);
     }
     delta->patch = patch;
   } else {
@@ -758,7 +757,7 @@ tek_sc_err tek_sc_dd_deserialize(const void *buf, int buf_size,
       (const tscp_sdd_file *)(sdd_trans_op_grps + hdr->num_trans_op_grps);
   auto const sdd_dirs = (const tscp_sdd_dir *)(sdd_files + hdr->num_files);
   if (buf_size < ((const void *)(sdd_dirs + hdr->num_dirs) - buf)) {
-    return tscp_desdd_err(TEK_SC_ERRC_invalid_data);
+    return tscp_desdd_err(TSC_STATUS_invalid_data);
   }
   // Allocate the delta buffer and set array pointers
   delta->chunks =
@@ -768,7 +767,7 @@ tek_sc_err tek_sc_dd_deserialize(const void *buf, int buf_size,
                         sizeof *delta->files * hdr->num_files +
                         sizeof *delta->dirs * hdr->num_dirs);
   if (!delta->chunks) {
-    return tsci_err_os(TEK_SC_ERRC_delta_deserialize, tsci_os_get_last_error());
+    return tsci_err_os(TSC_STATUS_delta_deserialize, tsci_os_get_last_error());
   }
   delta->transfer_ops =
       (tek_sc_dd_transfer_op *)(delta->chunks + hdr->num_chunks);
@@ -876,7 +875,7 @@ tek_sc_err tek_sc_dd_deserialize(const void *buf, int buf_size,
   tscp_dd_set_ptrs(&(tscp_sdd_ptr_ctx){.next_file = delta->files,
                                        .next_dir = delta->dirs + 1},
                    delta->dirs);
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 void tek_sc_dd_free(tek_sc_depot_delta *delta) {

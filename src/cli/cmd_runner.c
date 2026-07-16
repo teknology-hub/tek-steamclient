@@ -23,7 +23,7 @@
 #include "dump.h"
 #endif // def TSCB_CLI_DUMP
 #endif // def TSCB_AM
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #ifdef TSCB_S3C
 #include "tek-steamclient/s3c.h"
 #endif // def TSCB_S3C
@@ -438,7 +438,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
       if (tscl_g_ctx.am_path) {
         memcpy(tscl_g_ctx.am_path, path, path_size);
       }
-      tek_sc_err res;
+      tsc_res res;
       tscl_g_ctx.am = tek_sc_am_create(tscl_g_ctx.lib_ctx, path, &res);
       if (use_cwd) {
         free((void *)path);
@@ -477,7 +477,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
     if (tscl_g_ctx.am) {
       auto const res =
           tek_sc_am_set_ws_dir(tscl_g_ctx.am, cmd->am_set_workshop_dir.path);
-      if (!tek_sc_err_success(&res)) {
+      if (!tsc_res_ok(&res)) {
         tscl_print_err(&res);
         return TSCL_CMD_RES_fail;
       }
@@ -538,7 +538,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
   case TSCL_CMD_TYPE_am_check_for_updates:
     if (tscl_g_ctx.am) {
       auto const res = tek_sc_am_check_for_upds(tscl_g_ctx.am, 20000);
-      if (!tek_sc_err_success(&res)) {
+      if (!tsc_res_ok(&res)) {
         tscl_print_err(&res);
         return TSCL_CMD_RES_fail;
       }
@@ -558,7 +558,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
           tek_sc_am_create_job(tscl_g_ctx.am, &cmd->am_create_job.item_id,
                                cmd->am_create_job.manifest_id,
                                cmd->am_create_job.force_verify, nullptr);
-      if (!tek_sc_err_success(&res)) {
+      if (!tsc_res_ok(&res)) {
         tscl_print_err(&res);
         return TSCL_CMD_RES_fail;
       }
@@ -595,21 +595,23 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
       tscl_os_reg_sig_handler(tscl_job_sig_handler);
       auto const res = tek_sc_am_run_job(tscl_g_ctx.am, desc, tscl_upd_handler);
       tscl_os_unreg_sig_handler();
-      switch (res.primary) {
-      case TEK_SC_ERRC_ok:
+      if (!tsc_res_ok(&res)) {
+        puts("");
+        tscl_print_err(&res);
+        return TSCL_CMD_RES_fail;
+      }
+      switch (res.status.status) {
+      case TSC_STATUS_ok:
         puts(tsc_gettext("The job has finished successfully"));
         return TSCL_CMD_RES_ok;
-      case TEK_SC_ERRC_paused:
+      case TSC_STATUS_paused:
         puts(tsc_gettext("The job has been paused successfully"));
         return TSCL_CMD_RES_pause;
-      case TEK_SC_ERRC_up_to_date:
+      case TSC_STATUS_up_to_date:
         puts(verification ? tsc_gettext("No mismatches have been found")
                           : tsc_gettext("The item is already up to date"));
         return TSCL_CMD_RES_ok;
       default:
-        puts("");
-        tscl_print_err(&res);
-        return TSCL_CMD_RES_fail;
       }
     } else {
       fputs(tsc_gettext("Error: There is no initialized application manager "
@@ -636,7 +638,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
         return TSCL_CMD_RES_fail;
       }
       auto const res = tek_sc_am_cancel_job(tscl_g_ctx.am, desc);
-      if (!tek_sc_err_success(&res)) {
+      if (!tsc_res_ok(&res)) {
         tscl_print_err(&res);
         return TSCL_CMD_RES_fail;
       }
@@ -683,7 +685,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
   case TSCL_CMD_TYPE_s3c_sync_manifest: {
     auto const res = tek_sc_s3c_sync_manifest(
         tscl_g_ctx.lib_ctx, cmd->s3c_sync_manifest.url, 30000);
-    if (!tek_sc_err_success(&res)) {
+    if (!tsc_res_ok(&res)) {
       tscl_print_err(&res);
       return TSCL_CMD_RES_fail;
     }

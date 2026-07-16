@@ -18,7 +18,7 @@
 #include "base.h"
 #include "cm.h"
 #include "content.h"
-#include "error.h"
+#include "res.h" // IWYU pragma: keep
 
 #include <stdatomic.h>
 #include <stdint.h>
@@ -177,7 +177,7 @@ struct tek_sc_sp_multi_chunk_req {
   ///    Assumed to have the size of at least `chunk->size`.
   void *_Nonnull data;
   /// Result codes for the response.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 //===-- Functions ---------------------------------------------------------===//
@@ -197,12 +197,11 @@ extern "C" {
 /// @param [in] cancel_flag
 ///    Optional pointer to the flag that may be set by another thread to cancel
 ///    the operation.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::access(read_only, 3)]]
-tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *_Nonnull data,
-                                 long timeout_ms,
-                                 const atomic_bool *_Nullable cancel_flag);
+tsc_res tek_sc_sp_download_dm(tek_sc_sp_data_dm *_Nonnull data, long timeout_ms,
+                              const atomic_bool *_Nullable cancel_flag);
 
 /// Download a depot patch from SteamPipe.
 ///
@@ -213,12 +212,11 @@ tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *_Nonnull data,
 /// @param [in] cancel_flag
 ///    Optional pointer to the flag that may be set by another thread to cancel
 ///    the operation.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::access(read_only, 3)]]
-tek_sc_err tek_sc_sp_download_dp(tek_sc_sp_data_dp *_Nonnull data,
-                                 long timeout_ms,
-                                 const atomic_bool *_Nullable cancel_flag);
+tsc_res tek_sc_sp_download_dp(tek_sc_sp_data_dp *_Nonnull data, long timeout_ms,
+                              const atomic_bool *_Nullable cancel_flag);
 
 /// Download a chunk from a SteamPipe server.
 ///
@@ -231,13 +229,13 @@ tek_sc_err tek_sc_sp_download_dp(tek_sc_sp_data_dp *_Nonnull data,
 /// @param [in] cancel_flag
 ///    Optional pointer to the flag that may be set by another thread to cancel
 ///    the operation.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
   gnu::access(read_write, 2), gnu::access(read_only, 4)]]
-tek_sc_err tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *_Nonnull srv,
-                                    tek_sc_sp_data_chunk *_Nonnull data,
-                                    long timeout_ms,
-                                    const atomic_bool *_Nullable cancel_flag);
+tsc_res tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *_Nonnull srv,
+                                 tek_sc_sp_data_chunk *_Nonnull data,
+                                 long timeout_ms,
+                                 const atomic_bool *_Nullable cancel_flag);
 
 //===--- Chunk decoding functions -----------------------------------------===//
 
@@ -274,14 +272,13 @@ void tek_sc_sp_dec_ctx_destroy(tek_sc_sp_dec_ctx *_Nonnull ctx);
 ///    have size of at least `chunk->size`.
 /// @param [in] chunk
 ///    Pointer to the manifest entry for the chunk to decode.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 2, 3, 4), gnu::access(read_write, 1),
   gnu::access(read_write, 2), gnu::access(read_write, 3),
   gnu::access(read_only, 4)]]
-tek_sc_err tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
-                                  void *_Nonnull enc_data,
-                                  void *_Nonnull dec_data,
-                                  const tek_sc_dm_chunk *_Nonnull chunk);
+tsc_res tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
+                               void *_Nonnull enc_data, void *_Nonnull dec_data,
+                               const tek_sc_dm_chunk *_Nonnull chunk);
 
 /// Patch a chunk.
 ///
@@ -295,14 +292,14 @@ tek_sc_err tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
 ///    size of at least `pchunk->target_chunk->size`.
 /// @param [in] pchunk
 ///    Pointer to the patch chunk entry to apply.
-/// @return A @ref tek_sc_err indicating the result of operation.
+/// @return A @ref tsc_res indicating the result of operation.
 [[gnu::TSC_API, gnu::nonnull(1, 2, 3, 4), gnu::access(read_write, 1),
   gnu::access(read_only, 2), gnu::access(read_write, 3),
   gnu::access(read_only, 4)]]
-tek_sc_err tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
-                                 const void *_Nonnull src_chunk,
-                                 void *_Nonnull tgt_chunk,
-                                 const tek_sc_dp_chunk *_Nonnull pchunk);
+tsc_res tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
+                              const void *_Nonnull src_chunk,
+                              void *_Nonnull tgt_chunk,
+                              const tek_sc_dp_chunk *_Nonnull pchunk);
 
 //===--- Multi downloader functions ---------------------------------------===//
 
@@ -325,7 +322,7 @@ tek_sc_err tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *_Nonnull ctx,
   gnu::access(read_only, 3), gnu::access(write_only, 4)]]
 tek_sc_sp_multi_dlr *_Nullable tek_sc_sp_multi_dlr_create(
     tek_sc_sp_multi_dlr_desc *_Nonnull desc, uint32_t depot_id,
-    const tsc_aes256_key *_Nonnull decryption_key, tek_sc_err *_Nonnull err);
+    const tsc_aes256_key *_Nonnull decryption_key, tsc_res *_Nonnull err);
 
 /// Destroy a multi downloader instance and free its resources.
 ///
@@ -342,18 +339,17 @@ void tek_sc_sp_multi_dlr_destroy(tek_sc_sp_multi_dlr *_Nonnull dlr);
 ///    Index of the thread submitting the request.
 /// @param [in] req
 ///    Pointer to the request to submit.
-/// @return A @ref tek_sc_err indicating the result of operation. `type` value
+/// @return A @ref tsc_res indicating the result of operation. `type` value
 ///    of @ref TEK_SC_ERR_TYPE_sub and `auxiliary` value of
-///    @ref TEK_SC_ERRC_sp_max_reqs indicates that there is no error, but a
+///    @ref TSC_STATUS_sp_max_reqs indicates that there is no error, but a
 ///    maximum number of active requests on the thread has already been
 ///    reached, and @ref tek_sc_sp_multi_dlr_process should be called to
 ///    process them.
 [[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_only, 1),
   gnu::access(read_only, 3)]]
-tek_sc_err
-tek_sc_sp_multi_dlr_submit_req(const tek_sc_sp_multi_dlr *_Nonnull dlr,
-                               int thrd_index,
-                               tek_sc_sp_multi_chunk_req *_Nonnull req);
+tsc_res tek_sc_sp_multi_dlr_submit_req(const tek_sc_sp_multi_dlr *_Nonnull dlr,
+                                       int thrd_index,
+                                       tek_sc_sp_multi_chunk_req *_Nonnull req);
 
 /// Process multi downloader's pending requests.
 ///
@@ -374,7 +370,7 @@ tek_sc_sp_multi_dlr_submit_req(const tek_sc_sp_multi_dlr *_Nonnull dlr,
   gnu::access(write_only, 4)]]
 tek_sc_sp_multi_chunk_req *_Nullable tek_sc_sp_multi_dlr_process(
     tek_sc_sp_multi_dlr *_Nonnull dlr, int thrd_index, bool poll,
-    tek_sc_err *_Nonnull err);
+    tsc_res *_Nonnull err);
 
 /// Cancel all running downloads on multi downloader. This will also prevent
 ///    further downloads from running properly, so the instance should be

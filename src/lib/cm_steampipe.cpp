@@ -19,7 +19,7 @@
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cache.h"
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "tek/steamclient/cm/emsg.pb.h"
 #include "tek/steamclient/cm/message_header.pb.h"
 #include "tek/steamclient/cm/msg_payloads/get_cdn_auth_token.pb.h"
@@ -48,7 +48,7 @@ static void timeout_cat(cm_conn &conn, msg_await_entry &entry) {
   const auto data{
       reinterpret_cast<tek_sc_cm_data_cdn_auth_token *>(entry.inout_data)};
   data->result =
-      tsc_err_sub(TEK_SC_ERRC_cm_cdn_auth_token, TEK_SC_ERRC_cm_timeout);
+      tsc_mkres_sub(TSC_STATUS_cm_cdn_auth_token, TSC_STATUS_cm_timeout);
   entry.cb(&conn, data, conn.user_data);
 }
 
@@ -56,7 +56,7 @@ static void timeout_cat(cm_conn &conn, msg_await_entry &entry) {
 static void timeout_ddk(cm_conn &conn, msg_await_entry &entry) {
   const auto data{
       reinterpret_cast<tek_sc_cm_data_depot_key *>(entry.inout_data)};
-  data->result = tsc_err_sub(TEK_SC_ERRC_cm_depot_key, TEK_SC_ERRC_cm_timeout);
+  data->result = tsc_mkres_sub(TSC_STATUS_cm_depot_key, TSC_STATUS_cm_timeout);
   entry.cb(&conn, data, conn.user_data);
 }
 
@@ -64,21 +64,21 @@ static void timeout_ddk(cm_conn &conn, msg_await_entry &entry) {
 static void timeout_dpi(cm_conn &conn, msg_await_entry &entry) {
   tek_sc_cm_data_dp_info data;
   data.result =
-      tsc_err_sub(TEK_SC_ERRC_cm_depot_patch_info, TEK_SC_ERRC_cm_timeout);
+      tsc_mkres_sub(TSC_STATUS_cm_depot_patch_info, TSC_STATUS_cm_timeout);
   entry.cb(&conn, &data, conn.user_data);
 }
 
 /// Handle a manifest request code response message timeout.
 static void timeout_mrc(cm_conn &conn, msg_await_entry &entry) {
   const auto data{reinterpret_cast<tek_sc_cm_data_mrc *>(entry.inout_data)};
-  data->result = tsc_err_sub(TEK_SC_ERRC_cm_mrc, TEK_SC_ERRC_cm_timeout);
+  data->result = tsc_mkres_sub(TSC_STATUS_cm_mrc, TSC_STATUS_cm_timeout);
   entry.cb(&conn, data, conn.user_data);
 }
 
 /// Handle a SteamPipe server list response message timeout.
 static void timeout_gss(cm_conn &conn, msg_await_entry &entry) {
   tek_sc_cm_data_sp_servers data;
-  data.result = tsc_err_sub(TEK_SC_ERRC_cm_sp_servers, TEK_SC_ERRC_cm_timeout);
+  data.result = tsc_mkres_sub(TSC_STATUS_cm_sp_servers, TSC_STATUS_cm_timeout);
   entry.cb(&conn, &data, conn.user_data);
 }
 
@@ -106,7 +106,7 @@ static bool handle_gcat(cm_conn &conn, const MessageHeader &header,
       *reinterpret_cast<tek_sc_cm_data_cdn_auth_token *>(inout_data)};
   if (const auto eresult{static_cast<tek_sc_cm_eresult>(header.eresult())};
       eresult != TEK_SC_CM_ERESULT_ok) {
-    data_cat.result = err(TEK_SC_ERRC_cm_cdn_auth_token, eresult);
+    data_cat.result = err(TSC_STATUS_cm_cdn_auth_token, eresult);
     cb(&conn, &data_cat, conn.user_data);
     return true;
   }
@@ -118,10 +118,10 @@ static bool handle_gcat(cm_conn &conn, const MessageHeader &header,
     } else {
       data_cat.token = nullptr;
     }
-    data_cat.result = tsc_err_ok();
+    data_cat.result = tsc_mkres_ok();
   } else {
-    data_cat.result = tsc_err_sub(TEK_SC_ERRC_cm_cdn_auth_token,
-                                  TEK_SC_ERRC_protobuf_deserialize);
+    data_cat.result = tsc_mkres_sub(TSC_STATUS_cm_cdn_auth_token,
+                                    TSC_STATUS_protobuf_deserialize);
   }
   cb(&conn, &data_cat, conn.user_data);
   return true;
@@ -149,17 +149,17 @@ static bool handle_gddk(cm_conn &conn, const MessageHeader &,
   msg_payloads::GetDepotDecryptionKeyResponse payload;
   if (!payload.ParseFromArray(data, size)) {
     data_dk.result =
-        tsc_err_sub(TEK_SC_ERRC_cm_depot_key, TEK_SC_ERRC_protobuf_deserialize);
+        tsc_mkres_sub(TSC_STATUS_cm_depot_key, TSC_STATUS_protobuf_deserialize);
     cb(&conn, &data_dk, conn.user_data);
     return true;
   }
   if (const auto eresult{static_cast<tek_sc_cm_eresult>(payload.eresult())};
       eresult != TEK_SC_CM_ERESULT_ok) {
-    data_dk.result = err(TEK_SC_ERRC_cm_depot_key, eresult);
+    data_dk.result = err(TSC_STATUS_cm_depot_key, eresult);
     cb(&conn, &data_dk, conn.user_data);
     return true;
   }
-  data_dk.result = tsc_err_ok();
+  data_dk.result = tsc_mkres_ok();
   std::ranges::copy(
       std::string_view{payload.decryption_key().data(), sizeof data_dk.key},
       data_dk.key.data);
@@ -192,10 +192,10 @@ static bool handle_gdpi(cm_conn &conn, const MessageHeader &,
       payload.ParseFromArray(data, size)) {
     data_dpi = {.available = payload.is_available(),
                 .size = static_cast<std::int64_t>(payload.size()),
-                .result{tsc_err_ok()}};
+                .result{tsc_mkres_ok()}};
   } else {
-    data_dpi.result = tsc_err_sub(TEK_SC_ERRC_cm_depot_patch_info,
-                                  TEK_SC_ERRC_protobuf_deserialize);
+    data_dpi.result = tsc_mkres_sub(TSC_STATUS_cm_depot_patch_info,
+                                    TSC_STATUS_protobuf_deserialize);
   }
   cb(&conn, &data_dpi, conn.user_data);
   return true;
@@ -224,19 +224,19 @@ static bool handle_gmrc(cm_conn &conn, const MessageHeader &header,
   auto &data_mrc{*reinterpret_cast<tek_sc_cm_data_mrc *>(inout_data)};
   if (const auto eresult{static_cast<tek_sc_cm_eresult>(header.eresult())};
       eresult != TEK_SC_CM_ERESULT_ok) {
-    data_mrc.result = err(TEK_SC_ERRC_cm_mrc, eresult);
+    data_mrc.result = err(TSC_STATUS_cm_mrc, eresult);
     cb(&conn, &data_mrc, conn.user_data);
     return true;
   }
   msg_payloads::GetManifestRequestCodeResponse payload;
   if (!payload.ParseFromArray(data, size)) {
     data_mrc.result =
-        tsc_err_sub(TEK_SC_ERRC_cm_mrc, TEK_SC_ERRC_protobuf_deserialize);
+        tsc_mkres_sub(TSC_STATUS_cm_mrc, TSC_STATUS_protobuf_deserialize);
     cb(&conn, &data_mrc, conn.user_data);
     return true;
   }
   data_mrc.request_code = payload.manifest_request_code();
-  data_mrc.result = tsc_err_ok();
+  data_mrc.result = tsc_mkres_ok();
   //  Report results via callback
   cb(&conn, &data_mrc, conn.user_data);
   return true;
@@ -263,14 +263,14 @@ static bool handle_gsfsp(cm_conn &conn, const MessageHeader &header,
   tek_sc_cm_data_sp_servers data_sp;
   if (const auto eresult{static_cast<tek_sc_cm_eresult>(header.eresult())};
       eresult != TEK_SC_CM_ERESULT_ok) {
-    data_sp.result = err(TEK_SC_ERRC_cm_sp_servers, eresult);
+    data_sp.result = err(TSC_STATUS_cm_sp_servers, eresult);
     cb(&conn, &data_sp, conn.user_data);
     return true;
   }
   msg_payloads::GetServersForSteamPipeResponse payload;
   if (!payload.ParseFromArray(data, size)) {
-    data_sp.result = tsc_err_sub(TEK_SC_ERRC_cm_sp_servers,
-                                 TEK_SC_ERRC_protobuf_deserialize);
+    data_sp.result = tsc_mkres_sub(TSC_STATUS_cm_sp_servers,
+                                   TSC_STATUS_protobuf_deserialize);
     cb(&conn, &data_sp, conn.user_data);
     return true;
   }
@@ -285,7 +285,7 @@ static bool handle_gsfsp(cm_conn &conn, const MessageHeader &header,
   });
   if (srvs.empty()) {
     data_sp.result =
-        tsc_err_sub(TEK_SC_ERRC_cm_sp_servers, TEK_SC_ERRC_cm_sp_servers_empty);
+        tsc_mkres_sub(TSC_STATUS_cm_sp_servers, TSC_STATUS_cm_sp_servers_empty);
     cb(&conn, &data_sp, conn.user_data);
     return true;
   }
@@ -295,7 +295,7 @@ static bool handle_gsfsp(cm_conn &conn, const MessageHeader &header,
       }))};
   if (!buf) {
     data_sp.result =
-        tsc_err_sub(TEK_SC_ERRC_cm_sp_servers, TEK_SC_ERRC_mem_alloc);
+        tsc_mkres_sub(TSC_STATUS_cm_sp_servers, TSC_STATUS_mem_alloc);
     cb(&conn, &data_sp, conn.user_data);
     return true;
   }
@@ -311,7 +311,7 @@ static bool handle_gsfsp(cm_conn &conn, const MessageHeader &header,
   }
   data_sp = {.entries = reinterpret_cast<tek_sc_cm_sp_srv_entry *>(buf),
              .num_entries = static_cast<int>(srvs.size()),
-             .result{tsc_err_ok()}};
+             .result{tsc_mkres_ok()}};
   //  Report results via callback
   cb(&conn, &data_sp, conn.user_data);
   return true;
@@ -334,8 +334,8 @@ void tek_sc_cm_get_cdn_auth_token(tek_sc_cm_client *client,
   auto &conn{client->conn};
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
-    data->result = tsc_err_sub(TEK_SC_ERRC_cm_cdn_auth_token,
-                               TEK_SC_ERRC_cm_not_signed_in);
+    data->result = tsc_mkres_sub(TSC_STATUS_cm_cdn_auth_token,
+                                 TSC_STATUS_cm_not_signed_in);
     cb(&conn, data, conn.user_data);
     return;
   }
@@ -349,9 +349,9 @@ void tek_sc_cm_get_cdn_auth_token(tek_sc_cm_client *client,
   msg.payload.set_hostname(data->hostname);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_gcat, cb, timeout_cat, data)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_cdn_auth_token>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_cdn_auth_token>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -369,14 +369,14 @@ void tek_sc_cm_get_depot_key(tek_sc_cm_client *client,
   auto &conn{client->conn};
   // Check if the key is present in the cache first
   if (tsc_cache_dk_get(&conn.ctx, data->depot_id, &data->key)) {
-    data->result = tsc_err_ok();
+    data->result = tsc_mkres_ok();
     cb(&conn, data, conn.user_data);
     return;
   }
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     data->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_depot_key, TEK_SC_ERRC_cm_not_signed_in);
+        tsc_mkres_sub(TSC_STATUS_cm_depot_key, TSC_STATUS_cm_not_signed_in);
     cb(&conn, data, conn.user_data);
     return;
   }
@@ -389,9 +389,9 @@ void tek_sc_cm_get_depot_key(tek_sc_cm_client *client,
   msg.payload.set_app_id(data->app_id);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_gddk, cb, timeout_ddk, data)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_depot_key>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_depot_key>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -403,8 +403,7 @@ void tek_sc_cm_get_depot_key(tek_sc_cm_client *client,
   }
 }
 
-void tek_sc_cm_get_dp_info(tek_sc_cm_client *client,
-                           const tsc_item_id *item_id,
+void tek_sc_cm_get_dp_info(tek_sc_cm_client *client, const tsc_item_id *item_id,
                            uint64_t source_manifest_id,
                            uint64_t target_manifest_id,
                            tek_sc_cm_callback_func *cb, long timeout_ms) {
@@ -412,8 +411,8 @@ void tek_sc_cm_get_dp_info(tek_sc_cm_client *client,
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     tek_sc_cm_data_dp_info data;
-    data.result = tsc_err_sub(TEK_SC_ERRC_cm_depot_patch_info,
-                              TEK_SC_ERRC_cm_not_signed_in);
+    data.result = tsc_mkres_sub(TSC_STATUS_cm_depot_patch_info,
+                                TSC_STATUS_cm_not_signed_in);
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -429,9 +428,9 @@ void tek_sc_cm_get_dp_info(tek_sc_cm_client *client,
   msg.payload.set_target_manifest_id(target_manifest_id);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_gdpi, cb, timeout_dpi)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_depot_patch_info>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_depot_patch_info>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -457,7 +456,7 @@ void tek_sc_cm_get_mrc_branch(tek_sc_cm_client *client,
   // Ensure that the client is signed in
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     data->result =
-        tsc_err_sub(TEK_SC_ERRC_cm_mrc, TEK_SC_ERRC_cm_not_signed_in);
+        tsc_mkres_sub(TSC_STATUS_cm_mrc, TSC_STATUS_cm_not_signed_in);
     cb(&conn, data, conn.user_data);
     return;
   }
@@ -474,9 +473,9 @@ void tek_sc_cm_get_mrc_branch(tek_sc_cm_client *client,
   msg.payload.set_app_branch(branch);
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_gmrc, cb, timeout_mrc, data)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_mrc>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_mrc>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};
@@ -495,7 +494,7 @@ void tek_sc_cm_get_sp_servers(tek_sc_cm_client *client,
   if (conn.state.load(std::memory_order::relaxed) != conn_state::signed_in) {
     tek_sc_cm_data_sp_servers data;
     data.result =
-        tsc_err_sub(TEK_SC_ERRC_cm_sp_servers, TEK_SC_ERRC_cm_not_signed_in);
+        tsc_mkres_sub(TSC_STATUS_cm_sp_servers, TSC_STATUS_cm_not_signed_in);
     cb(&conn, &data, conn.user_data);
     return;
   }
@@ -508,9 +507,9 @@ void tek_sc_cm_get_sp_servers(tek_sc_cm_client *client,
       "ContentServerDirectory.GetServersForSteamPipe#1");
   // Send the request message
   const auto it{conn.setup_a_entry(job_id, handle_gsfsp, cb, timeout_gss)};
-  if (const auto res{conn.send_message<TEK_SC_ERRC_cm_sp_servers>(
+  if (const auto res{conn.send_message<TSC_STATUS_cm_sp_servers>(
           std::move(msg), it->second, timeout_ms)};
-      !tek_sc_err_success(&res)) {
+      !tsc_res_ok(&res)) {
     // Remove the await entry
     {
       const std::scoped_lock lock{conn.a_entries_mtx};

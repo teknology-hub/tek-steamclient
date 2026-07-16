@@ -20,7 +20,7 @@
 #include "sp.h"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "zip_api.h"
 #include "zlib_api.h"
 
@@ -117,17 +117,17 @@ static void tscp_sp_lzma_opts_free(void *, void *) {}
 ///    Pointer to the chunk decoding context to initialize.
 /// @param flags
 ///    Flags specifying which decoders should be initialized.
-/// @return A @ref tek_sc_errc indicating the result of operation.
+/// @return A @ref tsc_status indicating the result of operation.
 [[gnu::nonnull(1), gnu::access(read_write, 1)]]
-static tek_sc_errc tscp_chunk_dec_ctx_upd(tek_sc_sp_dec_ctx *_Nonnull ctx,
-                                          tsci_dec_ctx_flag flags) {
+static tsc_status tscp_chunk_dec_ctx_upd(tek_sc_sp_dec_ctx *_Nonnull ctx,
+                                         tsci_dec_ctx_flag flags) {
   const tsci_dec_ctx_flag to_init = flags & ~ctx->flags;
   if (to_init & TSCI_DEC_CTX_FLAG_aes) {
     ctx->aes_ecb = EVP_aes_256_ecb();
     ctx->aes_cbc = EVP_aes_256_cbc();
     ctx->cipher_ctx = EVP_CIPHER_CTX_new();
     if (!ctx->cipher_ctx) {
-      return TEK_SC_ERRC_aes_decryption;
+      return TSC_STATUS_aes_decryption;
     }
     ctx->flags |= TSCI_DEC_CTX_FLAG_aes;
   }
@@ -143,11 +143,11 @@ static tek_sc_errc tscp_chunk_dec_ctx_upd(tek_sc_sp_dec_ctx *_Nonnull ctx,
   if (to_init & TSCI_DEC_CTX_FLAG_zstd) {
     ctx->zstd_ctx = ZSTD_createDCtx();
     if (!ctx->zstd_ctx) {
-      return TEK_SC_ERRC_zstd;
+      return TSC_STATUS_zstd;
     }
     ctx->flags |= TSCI_DEC_CTX_FLAG_zstd;
   }
-  return TEK_SC_ERRC_ok;
+  return TSC_STATUS_ok;
 }
 
 /// Decompress Zip-archived chunk.
@@ -158,18 +158,17 @@ static tek_sc_errc tscp_chunk_dec_ctx_upd(tek_sc_sp_dec_ctx *_Nonnull ctx,
 ///    Size of archived chunk data, in bytes.
 /// @param [out] output
 ///    Pointer to the buffer that receives decompressed chunk data.
-/// @return A @ref tek_sc_errc indicating the result of operation.
+/// @return A @ref tsc_status indicating the result of operation.
 [[gnu::nonnull(1, 3), gnu::access(read_only, 1, 2), gnu::access(read_only, 3)]]
-static tek_sc_errc tscp_decomp_chunk_zip(const void *_Nonnull input,
-                                         int input_size,
-                                         void *_Nonnull output) {
+static tsc_status tscp_decomp_chunk_zip(const void *_Nonnull input,
+                                        int input_size, void *_Nonnull output) {
   int output_size;
   auto const handle = tsci_zip_open_get_size(input, input_size, &output_size);
   if (!handle) {
-    return TEK_SC_ERRC_zip;
+    return TSC_STATUS_zip;
   }
-  return tsci_zip_read_close(handle, output, output_size) ? TEK_SC_ERRC_ok
-                                                          : TEK_SC_ERRC_zip;
+  return tsci_zip_read_close(handle, output, output_size) ? TSC_STATUS_ok
+                                                          : TSC_STATUS_zip;
 }
 
 /// Decompress VZ-archived chunk.
@@ -182,14 +181,14 @@ static tek_sc_errc tscp_decomp_chunk_zip(const void *_Nonnull input,
 ///    Size of archived chunk data, in bytes.
 /// @param [out] output
 ///    Pointer to the buffer that receives decompressed chunk data.
-/// @return A @ref tek_sc_errc indicating the result of operation.
+/// @return A @ref tsc_status indicating the result of operation.
 [[gnu::nonnull(1, 2, 4), gnu::access(read_write, 1),
   gnu::access(read_only, 2, 3), gnu::access(read_write, 4)]]
-static tek_sc_errc tscp_decomp_chunk_vz(tek_sc_sp_dec_ctx *_Nonnull ctx,
-                                        const void *_Nonnull input,
-                                        int input_size, void *_Nonnull output) {
+static tsc_status tscp_decomp_chunk_vz(tek_sc_sp_dec_ctx *_Nonnull ctx,
+                                       const void *_Nonnull input,
+                                       int input_size, void *_Nonnull output) {
   auto const res = tscp_chunk_dec_ctx_upd(ctx, TSCI_DEC_CTX_FLAG_lzma);
-  if (res != TEK_SC_ERRC_ok) {
+  if (res != TSC_STATUS_ok) {
     return res;
   }
   auto const content = input + sizeof(tscp_vz_hdr);
@@ -199,15 +198,15 @@ static tek_sc_errc tscp_decomp_chunk_vz(tek_sc_sp_dec_ctx *_Nonnull ctx,
   tscp_vz_ftr ftr;
   memcpy(&ftr, content + content_size, sizeof ftr);
   if (ftr.magic != TSCP_VZ_FTR_MAGIC) {
-    return TEK_SC_ERRC_magic_mismatch;
+    return TSC_STATUS_magic_mismatch;
   }
   // Decompress the content
   if (lzma_properties_decode(ctx->lzma_filter, &ctx->lzma_opts_alloc, content,
                              5) != LZMA_OK) {
-    return TEK_SC_ERRC_lzma;
+    return TSC_STATUS_lzma;
   }
   if (lzma_raw_decoder(&ctx->lzma_strm, ctx->lzma_filter) != LZMA_OK) {
-    return TEK_SC_ERRC_lzma;
+    return TSC_STATUS_lzma;
   }
   ctx->lzma_strm.next_in = content + 5;
   ctx->lzma_strm.avail_in = content_size - 5;
@@ -216,14 +215,14 @@ static tek_sc_errc tscp_decomp_chunk_vz(tek_sc_sp_dec_ctx *_Nonnull ctx,
   ctx->lzma_strm.avail_out = ftr.uncompressed_size;
   ctx->lzma_strm.total_out = 0;
   if (lzma_code(&ctx->lzma_strm, LZMA_RUN) != LZMA_OK) {
-    return TEK_SC_ERRC_lzma;
+    return TSC_STATUS_lzma;
   }
   // Verify CRC32 checksum of data
   if (tsci_z_crc32(tsci_z_crc32(0, nullptr, 0), output,
                    ftr.uncompressed_size) != ftr.crc) {
-    return TEK_SC_ERRC_crc_mismatch;
+    return TSC_STATUS_crc_mismatch;
   }
-  return TEK_SC_ERRC_ok;
+  return TSC_STATUS_ok;
 }
 
 /// Decompress VSZ-archived chunk.
@@ -236,15 +235,14 @@ static tek_sc_errc tscp_decomp_chunk_vz(tek_sc_sp_dec_ctx *_Nonnull ctx,
 ///    Size of archived chunk data, in bytes.
 /// @param [out] output
 ///    Pointer to the buffer that receives decompressed chunk data.
-/// @return A @ref tek_sc_errc indicating the result of operation.
+/// @return A @ref tsc_status indicating the result of operation.
 [[gnu::nonnull(1, 2, 4), gnu::access(read_write, 1),
   gnu::access(read_only, 2, 3), gnu::access(read_write, 4)]]
-static tek_sc_errc tscp_decomp_chunk_vsz(tek_sc_sp_dec_ctx *_Nonnull ctx,
-                                         const void *_Nonnull input,
-                                         int input_size,
-                                         void *_Nonnull output) {
+static tsc_status tscp_decomp_chunk_vsz(tek_sc_sp_dec_ctx *_Nonnull ctx,
+                                        const void *_Nonnull input,
+                                        int input_size, void *_Nonnull output) {
   auto const res = tscp_chunk_dec_ctx_upd(ctx, TSCI_DEC_CTX_FLAG_zstd);
-  if (res != TEK_SC_ERRC_ok) {
+  if (res != TSC_STATUS_ok) {
     return res;
   }
   auto const content = input + sizeof(tscp_vsz_hdr);
@@ -255,14 +253,14 @@ static tek_sc_errc tscp_decomp_chunk_vsz(tek_sc_sp_dec_ctx *_Nonnull ctx,
   memcpy(&ftr, content + content_size, sizeof ftr);
   if ((ftr.magic[0] | (ftr.magic[1] << 8) | (ftr.magic[2] << 16)) !=
       TSCP_VSZ_FTR_MAGIC) {
-    return TEK_SC_ERRC_magic_mismatch;
+    return TSC_STATUS_magic_mismatch;
   }
   // Decompress the content
   if (ZSTD_decompressDCtx(ctx->zstd_ctx, output, ftr.uncompressed_size, content,
                           content_size) != ftr.uncompressed_size) {
-    return TEK_SC_ERRC_zstd;
+    return TSC_STATUS_zstd;
   }
-  return TEK_SC_ERRC_ok;
+  return TSC_STATUS_ok;
 }
 
 //===-- Public functions --------------------------------------------------===//
@@ -282,41 +280,40 @@ void tek_sc_sp_dec_ctx_destroy(tek_sc_sp_dec_ctx *ctx) {
   free(ctx);
 }
 
-tek_sc_err tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *ctx, void *enc_data,
-                                  void *dec_data,
-                                  const tek_sc_dm_chunk *chunk) {
+tsc_res tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *ctx, void *enc_data,
+                               void *dec_data, const tek_sc_dm_chunk *chunk) {
   // Decrypt chunk
   auto res = tscp_chunk_dec_ctx_upd(ctx, TSCI_DEC_CTX_FLAG_aes);
-  if (res != TEK_SC_ERRC_ok) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_decode, res);
+  if (res != TSC_STATUS_ok) {
+    return tsc_mkres_sub(TSC_STATUS_sp_decode, res);
   }
-  if (!EVP_DecryptInit_ex2(ctx->cipher_ctx, ctx->aes_ecb, ctx->decryption_key->data,
-                           nullptr, nullptr)) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
+  if (!EVP_DecryptInit_ex2(ctx->cipher_ctx, ctx->aes_ecb,
+                           ctx->decryption_key->data, nullptr, nullptr)) {
+    return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_aes_decryption);
   }
   EVP_CIPHER_CTX_set_padding(ctx->cipher_ctx, 0);
   int decrypted_size;
   if (!EVP_DecryptUpdate(ctx->cipher_ctx, enc_data, &decrypted_size, enc_data,
                          16)) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
+    return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_aes_decryption);
   }
   int last_block_len;
   if (!EVP_DecryptFinal_ex(ctx->cipher_ctx, enc_data + decrypted_size,
                            &last_block_len)) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
+    return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_aes_decryption);
   }
-  if (!EVP_DecryptInit_ex2(ctx->cipher_ctx, ctx->aes_cbc, ctx->decryption_key->data,
-                           enc_data, nullptr)) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
+  if (!EVP_DecryptInit_ex2(ctx->cipher_ctx, ctx->aes_cbc,
+                           ctx->decryption_key->data, enc_data, nullptr)) {
+    return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_aes_decryption);
   }
   EVP_CIPHER_CTX_set_padding(ctx->cipher_ctx, 1);
   if (!EVP_DecryptUpdate(ctx->cipher_ctx, enc_data, &decrypted_size,
                          enc_data + 16, chunk->comp_size - 16)) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
+    return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_aes_decryption);
   }
   if (!EVP_DecryptFinal_ex(ctx->cipher_ctx, enc_data + decrypted_size,
                            &last_block_len)) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_aes_decryption);
+    return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_aes_decryption);
   }
   decrypted_size += last_block_len;
   // Determine chunk archive format and decompress it
@@ -331,20 +328,19 @@ tek_sc_err tek_sc_sp_decode_chunk(tek_sc_sp_dec_ctx *ctx, void *enc_data,
     // "VSZa" - VSZ (Valve zStandard Zip archive?)
     res = tscp_decomp_chunk_vsz(ctx, enc_data, decrypted_size, dec_data);
   } else {
-    res = TEK_SC_ERRC_sp_unknown_comp;
+    res = TSC_STATUS_sp_unknown_comp;
   }
-  return res == TEK_SC_ERRC_ok ? tsc_err_ok()
-                               : tsc_err_sub(TEK_SC_ERRC_sp_decode, res);
+  return res == TSC_STATUS_ok ? tsc_mkres_ok()
+                              : tsc_mkres_sub(TSC_STATUS_sp_decode, res);
 }
 
-tek_sc_err tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *ctx, const void *src_chunk,
-                                 void *tgt_chunk,
-                                 const tek_sc_dp_chunk *pchunk) {
+tsc_res tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *ctx, const void *src_chunk,
+                              void *tgt_chunk, const tek_sc_dp_chunk *pchunk) {
   switch (pchunk->type) {
   case TEK_SC_DP_CHUNK_TYPE_vzd: {
     auto const res = tscp_chunk_dec_ctx_upd(ctx, TSCI_DEC_CTX_FLAG_lzma);
-    if (res != TEK_SC_ERRC_ok) {
-      return tsc_err_sub(TEK_SC_ERRC_sp_decode, res);
+    if (res != TSC_STATUS_ok) {
+      return tsc_mkres_sub(TSC_STATUS_sp_decode, res);
     }
     auto const content = pchunk->delta_chunk + sizeof(tsci_vzd_hdr);
     const int content_size =
@@ -354,13 +350,13 @@ tek_sc_err tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *ctx, const void *src_chunk,
     // Decompress the content
     if (lzma_properties_decode(ctx->lzma_filter, &ctx->lzma_opts_alloc, content,
                                5) != LZMA_OK) {
-      return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_lzma);
+      return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_lzma);
     }
     lzma_options_lzma *const lzma_opts = ctx->lzma_filter[0].options;
     lzma_opts->preset_dict = src_chunk;
     lzma_opts->preset_dict_size = pchunk->source_chunk->size;
     if (lzma_raw_decoder(&ctx->lzma_strm, ctx->lzma_filter) != LZMA_OK) {
-      return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_lzma);
+      return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_lzma);
     }
     ctx->lzma_strm.next_in = content + 5;
     ctx->lzma_strm.avail_in = content_size - 5;
@@ -369,19 +365,19 @@ tek_sc_err tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *ctx, const void *src_chunk,
     ctx->lzma_strm.avail_out = ftr.uncompressed_size;
     ctx->lzma_strm.total_out = 0;
     if (lzma_code(&ctx->lzma_strm, LZMA_RUN) != LZMA_OK) {
-      return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_lzma);
+      return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_lzma);
     }
     // Verify CRC32 checksum of produced chunk
     if (tsci_z_crc32(tsci_z_crc32(0, nullptr, 0), tgt_chunk,
                      ftr.uncompressed_size) != ftr.crc) {
-      return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_crc_mismatch);
+      return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_crc_mismatch);
     }
     break;
   }
   case TEK_SC_DP_CHUNK_TYPE_vszd: {
     auto const res = tscp_chunk_dec_ctx_upd(ctx, TSCI_DEC_CTX_FLAG_zstd);
-    if (res != TEK_SC_ERRC_ok) {
-      return tsc_err_sub(TEK_SC_ERRC_sp_decode, res);
+    if (res != TSC_STATUS_ok) {
+      return tsc_mkres_sub(TSC_STATUS_sp_decode, res);
     }
     auto const content = pchunk->delta_chunk + sizeof(tsci_vszd_hdr);
     const int content_size = pchunk->delta_chunk_size - sizeof(tsci_vszd_hdr) -
@@ -393,14 +389,14 @@ tek_sc_err tek_sc_sp_patch_chunk(tek_sc_sp_dec_ctx *ctx, const void *src_chunk,
                                   ftr.uncompressed_size, content, content_size,
                                   src_chunk, pchunk->source_chunk->size) !=
         ftr.uncompressed_size) {
-      return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_zstd);
+      return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_zstd);
     }
     // Verify CRC32 checksum of produced chunk
     if (tsci_z_crc32(tsci_z_crc32(0, nullptr, 0), tgt_chunk,
                      ftr.uncompressed_size) != ftr.crc) {
-      return tsc_err_sub(TEK_SC_ERRC_sp_decode, TEK_SC_ERRC_crc_mismatch);
+      return tsc_mkres_sub(TSC_STATUS_sp_decode, TSC_STATUS_crc_mismatch);
     }
   }
   } // switch (pchunk->type)
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }

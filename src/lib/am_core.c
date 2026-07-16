@@ -1,6 +1,6 @@
 //===-- am_core.c - Steam application manager core implementation ---------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -19,8 +19,8 @@
 #include "tek-steamclient/am.h"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 #include "tek-steamclient/sp.h"
 
 #include <inttypes.h>
@@ -43,71 +43,72 @@
 ///    Primary error code.
 /// @param io_type
 ///    Type of the I/O operation that failed.
-/// @return A @ref tek_sc_err describing the I/O error.
+/// @return A @ref tsc_res describing the I/O error.
 [[gnu::nonnull(1), gnu::access(read_only, 1),
   gnu::null_terminated_string_arg(1)]]
-static inline tek_sc_err tscp_am_io_err(const tek_sc_os_char *_Nonnull path,
-                                        tek_sc_errc prim,
-                                        tek_sc_err_io_type io_type) {
+static inline tsc_res tscp_am_io_err(const tsc_os_char *_Nonnull path,
+                                     tsc_status prim, tsc_io_type io_type) {
   auto const errc = tsci_os_get_last_error();
-  char *const buf = malloc(tsci_os_pstr_strlen(path) + 1);
-  if (buf) {
-    buf[tsci_os_pstr_to_str(path, buf)] = '\0';
+  auto const path_size = TSCI_OS_STRLEN(path) + 1;
+  tsc_res *inner = malloc(sizeof *inner + path_size);
+  if (inner) {
+    auto const path_buf = (tsc_os_char *)&inner[1];
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                              .errc = errc,
+                              .io_type = io_type,
+                              .path = path_buf}};
+    memcpy(path_buf, path, path_size);
   }
-  return (tek_sc_err){.type = TEK_SC_ERR_TYPE_os,
-                      .primary = prim,
-                      .auxiliary = errc,
-                      .extra = io_type,
-                      .uri = buf};
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = prim},
+                   .inner = inner};
 }
 
 //===-- Internal function -------------------------------------------------===//
 
-tek_sc_err tsci_am_clean_job_dir(tek_sc_os_handle data_dir_handle,
-                                 const tsc_item_id *item_id) {
-  tek_sc_os_char dir_path[40];
+tsc_res tsci_am_clean_job_dir(tsc_os_handle data_dir_handle,
+                              const tsc_item_id *item_id) {
+  tsc_os_char dir_path[40];
   if (item_id->ws_item_id) {
     TSCI_OS_SNPRINTF(dir_path, sizeof dir_path / sizeof *dir_path,
-                     TEK_SC_OS_STR("jobs" TSCI_OS_PATH_SEP_CHAR_STR "%" PRIx32
-                                   "-%" PRIx32 "-%" PRIx64),
+                     TSC_OS_STR("jobs" TSCI_OS_PATH_SEP_CHAR_STR "%" PRIx32
+                                "-%" PRIx32 "-%" PRIx64),
                      item_id->app_id, item_id->depot_id, item_id->ws_item_id);
   } else {
     TSCI_OS_SNPRINTF(
         dir_path, sizeof dir_path / sizeof *dir_path,
-        TEK_SC_OS_STR("jobs" TSCI_OS_PATH_SEP_CHAR_STR "%" PRIx32 "-%" PRIx32),
+        TSC_OS_STR("jobs" TSCI_OS_PATH_SEP_CHAR_STR "%" PRIx32 "-%" PRIx32),
         item_id->app_id, item_id->depot_id);
   }
   auto const dir_handle = tsci_os_dir_open_at(data_dir_handle, dir_path);
   if (dir_handle == TSCI_OS_INVALID_HANDLE) {
     auto const errc = tsci_os_get_last_error();
     return errc == TSCI_OS_ERR_FILE_NOT_FOUND
-               ? tsc_err_ok()
-               : tsci_os_io_err_at(data_dir_handle, dir_path, TEK_SC_ERRC_am_io,
-                                   errc, TEK_SC_ERR_IO_TYPE_open);
+               ? tsc_mkres_ok()
+               : tsci_os_io_err_at(data_dir_handle, dir_path, TSC_STATUS_am_io,
+                                   errc, TSC_IO_TYPE_open);
   }
-  auto res = tsci_os_dir_delete_at_rec(dir_handle, TEK_SC_OS_STR("img"),
-                                       TEK_SC_ERRC_am_io);
-  if (!tek_sc_err_success(&res)) {
+  auto res = tsci_os_dir_delete_at_rec(dir_handle, TSC_OS_STR("img"),
+                                       TSC_STATUS_am_io);
+  if (!tsc_res_ok(&res)) {
     goto close_dir_handle;
   }
-  static const tek_sc_os_char *const filenames[] = {
-      TEK_SC_OS_STR("transfer_buf"), TEK_SC_OS_STR("chunk_buf"),
-      TEK_SC_OS_STR("delta"), TEK_SC_OS_STR("vcache"), TEK_SC_OS_STR("patch")};
+  static const tsc_os_char *const filenames[] = {
+      TSC_OS_STR("transfer_buf"), TSC_OS_STR("chunk_buf"), TSC_OS_STR("delta"),
+      TSC_OS_STR("vcache"), TSC_OS_STR("patch")};
   for (size_t i = 0; i < sizeof filenames / sizeof *filenames; ++i) {
     if (!tsci_os_file_delete_at(dir_handle, filenames[i])) {
       auto const errc = tsci_os_get_last_error();
       if (errc != TSCI_OS_ERR_FILE_NOT_FOUND) {
-        res = tsci_os_io_err_at(dir_handle, filenames[i], TEK_SC_ERRC_am_io,
-                                errc, TEK_SC_ERR_IO_TYPE_delete);
+        res = tsci_os_io_err_at(dir_handle, filenames[i], TSC_STATUS_am_io,
+                                errc, TSC_IO_TYPE_delete);
         goto close_dir_handle;
       }
     }
   }
   res = tsci_os_dir_delete_at(data_dir_handle, dir_path)
-            ? tsc_err_ok()
-            : tsci_os_io_err_at(data_dir_handle, dir_path, TEK_SC_ERRC_am_io,
-                                tsci_os_get_last_error(),
-                                TEK_SC_ERR_IO_TYPE_delete);
+            ? tsc_mkres_ok()
+            : tsci_os_io_err_at(data_dir_handle, dir_path, TSC_STATUS_am_io,
+                                tsci_os_get_last_error(), TSC_IO_TYPE_delete);
 close_dir_handle:
   tsci_os_close_handle(dir_handle);
   return res;
@@ -115,42 +116,42 @@ close_dir_handle:
 
 //===-- Public functions --------------------------------------------------===//
 
-tek_sc_am *tek_sc_am_create(tsc_lib_ctx *lib_ctx, const tek_sc_os_char *dir,
-                            tek_sc_err *err) {
+tek_sc_am *tek_sc_am_create(tsc_lib_ctx *lib_ctx, const tsc_os_char *dir,
+                            tsc_res *err) {
   tek_sc_am *am = malloc(sizeof *am);
   if (!am) {
-    *err = tsc_err_sub(TEK_SC_ERRC_am_create, TEK_SC_ERRC_mem_alloc);
+    *err = tsc_mkres_sub(TSC_STATUS_am_create, TSC_STATUS_mem_alloc);
     return nullptr;
   }
   am->lib_ctx = lib_ctx;
   // Open/create directories
   am->inst_dir_handle = tsci_os_dir_create(dir);
   if (am->inst_dir_handle == TSCI_OS_INVALID_HANDLE) {
-    *err = tscp_am_io_err(dir, TEK_SC_ERRC_am_create, TEK_SC_ERR_IO_TYPE_open);
+    *err = tscp_am_io_err(dir, TSC_STATUS_am_create, TSC_IO_TYPE_open);
     goto cleanup_am;
   }
   am->data_dir_handle =
-      tsci_os_dir_create_at(am->inst_dir_handle, TEK_SC_OS_STR("tek-sc-data"));
+      tsci_os_dir_create_at(am->inst_dir_handle, TSC_OS_STR("tek-sc-data"));
   if (am->data_dir_handle == TSCI_OS_INVALID_HANDLE) {
-    *err = tsci_os_io_err_at(am->inst_dir_handle, TEK_SC_OS_STR("tek-sc-data"),
-                             TEK_SC_ERRC_am_create, tsci_os_get_last_error(),
-                             TEK_SC_ERR_IO_TYPE_open);
+    *err = tsci_os_io_err_at(am->inst_dir_handle, TSC_OS_STR("tek-sc-data"),
+                             TSC_STATUS_am_create, tsci_os_get_last_error(),
+                             TSC_IO_TYPE_open);
     goto cleanup_idh;
   }
   am->ws_dir_handle = TSCI_OS_INVALID_HANDLE;
   // Create CM client instance
   am->cm_client = tek_sc_cm_client_create(lib_ctx, am);
   if (!am->cm_client) {
-    *err = tsc_err_sub(TEK_SC_ERRC_am_create, TEK_SC_ERRC_cm_create);
+    *err = tsc_mkres_sub(TSC_STATUS_am_create, TSC_STATUS_cm_create);
     goto cleanup_ddh;
   }
   // Build state file path and open the database connection
   static const char state_rel_path[] = TSCI_OS_PATH_SEP_CHAR_STR
       "tek-sc-data" TSCI_OS_PATH_SEP_CHAR_STR "state.sqlite3";
-  char *const state_path =
-      malloc(tsci_os_pstr_strlen(dir) + sizeof state_rel_path);
+  auto const state_path_size = tsci_os_pstr_strlen(dir) + sizeof state_rel_path;
+  char *const state_path = malloc(state_path_size);
   if (!state_path) {
-    *err = tsc_err_sub(TEK_SC_ERRC_am_create, TEK_SC_ERRC_mem_alloc);
+    *err = tsc_mkres_sub(TSC_STATUS_am_create, TSC_STATUS_mem_alloc);
     goto cleanup_cm;
   }
   memcpy(&state_path[tsci_os_pstr_to_str(dir, state_path)], state_rel_path,
@@ -161,10 +162,17 @@ tek_sc_am *tek_sc_am_create(tsc_lib_ctx *lib_ctx, const tek_sc_os_char *dir,
     if (am->db) {
       sqlite3_close_v2(am->db);
     }
-    *err = (tek_sc_err){.type = TEK_SC_ERR_TYPE_sqlite,
-                        .primary = TEK_SC_ERRC_am_create,
-                        .auxiliary = res,
-                        .uri = state_path};
+    tsc_res *inner = malloc(sizeof *inner + state_path_size);
+    if (inner) {
+      auto const path_buf = (char *)&inner[1];
+      *inner = (tsc_res){.sqlite = {.type = TSC_RES_TYPE_sqlite,
+                                    .errc = res,
+                                    .db_path = path_buf}};
+      memcpy(path_buf, state_path, state_path_size);
+    }
+    *err = (tsc_res){
+        .status = {.type = TSC_RES_TYPE_status, .status = TSC_STATUS_am_create},
+        .inner = inner};
     goto cleanup_cm;
   }
   free(state_path);
@@ -223,7 +231,7 @@ tek_sc_am *tek_sc_am_create(tsc_lib_ctx *lib_ctx, const tek_sc_os_char *dir,
         *desc = malloc(sizeof **desc);
         auto const item = *desc;
         if (!item) {
-          *err = tsc_err_sub(TEK_SC_ERRC_am_create, TEK_SC_ERRC_mem_alloc);
+          *err = tsc_mkres_sub(TSC_STATUS_am_create, TSC_STATUS_mem_alloc);
           for (auto desc = am->item_descs; desc;) {
             auto const ptr = desc;
             desc = (tsci_am_item_desc *)desc->desc.next;
@@ -267,14 +275,18 @@ tek_sc_am *tek_sc_am_create(tsc_lib_ctx *lib_ctx, const tek_sc_os_char *dir,
     res = sqlite3_exec(am->db, "COMMIT", nullptr, nullptr, nullptr);
   }
   if (res != SQLITE_OK) {
-    *err = (tek_sc_err){.type = TEK_SC_ERR_TYPE_sqlite,
-                        .primary = TEK_SC_ERRC_am_create,
-                        .auxiliary = res};
+    tsc_res *inner = malloc(sizeof *inner);
+    if (inner) {
+      *inner = (tsc_res){.sqlite = {.type = TSC_RES_TYPE_sqlite, .errc = res}};
+    }
+    *err = (tsc_res){
+        .status = {.type = TSC_RES_TYPE_status, .status = TSC_STATUS_am_create},
+        .inner = inner};
     goto cleanup_db;
   }
   pthread_mutex_init(&am->item_descs_mtx, nullptr);
   pthread_mutex_init(&am->cm_ctx.mtx, nullptr);
-  *err = tsc_err_ok();
+  *err = tsc_mkres_ok();
   return am;
 cleanup_db:
   sqlite3_close_v2(am->db);
@@ -323,12 +335,11 @@ void tek_sc_am_destroy(tek_sc_am *am) {
   free(am);
 }
 
-tek_sc_err tek_sc_am_set_ws_dir(tek_sc_am *am, const tek_sc_os_char *ws_dir) {
+tsc_res tek_sc_am_set_ws_dir(tek_sc_am *am, const tsc_os_char *ws_dir) {
   am->ws_dir_handle = tsci_os_dir_create(ws_dir);
   return am->ws_dir_handle == TSCI_OS_INVALID_HANDLE
-             ? tscp_am_io_err(ws_dir, TEK_SC_ERRC_am_ws_dir,
-                              TEK_SC_ERR_IO_TYPE_open)
-             : tsc_err_ok();
+             ? tscp_am_io_err(ws_dir, TSC_STATUS_am_ws_dir, TSC_IO_TYPE_open)
+             : tsc_mkres_ok();
 }
 
 tek_sc_am_item_desc *tek_sc_am_get_item_desc(tek_sc_am *am,
@@ -374,17 +385,17 @@ void tek_sc_am_pause_job(tek_sc_am_item_desc *item_desc) {
   }
 }
 
-tek_sc_err tek_sc_am_cancel_job(tek_sc_am *am, tek_sc_am_item_desc *item_desc) {
+tsc_res tek_sc_am_cancel_job(tek_sc_am *am, tek_sc_am_item_desc *item_desc) {
   if (!(item_desc->status & TEK_SC_AM_ITEM_STATUS_job)) {
-    return tsc_err_basic(TEK_SC_ERRC_am_no_job);
+    return tsc_mkres_basic(TSC_STATUS_am_no_job);
   }
   if (atomic_load_explicit(&item_desc->job.state, memory_order_relaxed) !=
       TEK_SC_AM_JOB_STATE_stopped) {
-    return tsc_err_basic(TEK_SC_ERRC_am_job_alr_running);
+    return tsc_mkres_basic(TSC_STATUS_am_job_alr_running);
   }
   // Clean job directory
   auto res = tsci_am_clean_job_dir(am->data_dir_handle, &item_desc->id);
-  if (!tek_sc_err_success(&res)) {
+  if (!tsc_res_ok(&res)) {
     return res;
   }
   item_desc->status &= ~TEK_SC_AM_ITEM_STATUS_job;
@@ -462,9 +473,14 @@ tek_sc_err tek_sc_am_cancel_job(tek_sc_am *am, tek_sc_am_item_desc *item_desc) {
     } // if (sqlite_res == SQLITE_OK)
   } // if (item_desc->current_manifest_id) else
   if (sqlite_res != SQLITE_OK) {
-    res = (tek_sc_err){.type = TEK_SC_ERR_TYPE_sqlite,
-                       .primary = TEK_SC_ERRC_am_db_update,
-                       .auxiliary = sqlite_res};
+    tsc_res *inner = malloc(sizeof *inner);
+    if (inner) {
+      *inner = (tsc_res){
+          .sqlite = {.type = TSC_RES_TYPE_sqlite, .errc = sqlite_res}};
+    }
+    res = (tsc_res){.status = {.type = TSC_RES_TYPE_status,
+                               .status = TSC_STATUS_am_db_update},
+                    .inner = inner};
   }
   if (!item_desc->current_manifest_id &&
       !pthread_mutex_trylock(&am->item_descs_mtx)) {

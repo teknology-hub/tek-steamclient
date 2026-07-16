@@ -21,7 +21,7 @@
 #include "sp.h"
 #include "tek-steamclient/base.h" // IWYU pragma: keep
 #include "tek-steamclient/cm.h"
-#include "tek-steamclient/error.h"
+#include "tek-steamclient/res.h"
 #include "utils.h"
 #include "zlib_api.h"
 
@@ -114,10 +114,10 @@ static void tscp_sp_set_curl_opts(CURL *_Nonnull curl, long timeout_ms,
 /// @param [out] code
 ///    Address of variable that receives CURL result code on success.
 /// @return If @p cm_client is used to get a CDN auth token and it fails, its
-///    result, otherwise `tsc_err_ok()`.
+///    result, otherwise `tsc_res_ok()`.
 [[gnu::nonnull(1, 2, 3, 6), gnu::access(read_write, 3),
   gnu::access(write_only, 6)]]
-static tek_sc_err
+static tsc_res
 tscp_sp_run_download(CURL *_Nonnull curl, CURLU *_Nonnull curlu,
                      tek_sc_cm_sp_srv_entry *_Nonnull srv, uint32_t depot_id,
                      tek_sc_cm_client *_Nullable cm_client,
@@ -144,10 +144,10 @@ tscp_sp_run_download(CURL *_Nonnull curl, CURLU *_Nonnull curlu,
       tek_sc_cm_get_cdn_auth_token(cm_client, &req.data,
                                    tsci_sp_cb_cdn_auth_token, 5000);
       if (!tsci_os_futex_wait(&req.futex, 0, 6000)) {
-        return tsc_err_sub(TEK_SC_ERRC_cm_cdn_auth_token,
-                           TEK_SC_ERRC_cm_timeout);
+        return tsc_mkres_sub(TSC_STATUS_cm_cdn_auth_token,
+                           TSC_STATUS_cm_timeout);
       }
-      if (!tek_sc_err_success(&req.data.result)) {
+      if (!tsc_res_ok(&req.data.result)) {
         return req.data.result;
       }
       if (req.data.token) {
@@ -162,7 +162,7 @@ tscp_sp_run_download(CURL *_Nonnull curl, CURLU *_Nonnull curlu,
     }
   }
   *code = res;
-  return tsc_err_ok();
+  return tsc_mkres_ok();
 }
 
 /// curl write data callback for manifest and patch downloads.
@@ -244,12 +244,12 @@ static size_t tscp_sp_curl_write_chunk(char *_Nonnull buf, size_t, size_t size,
 
 //===-- Public functions --------------------------------------------------===//
 
-tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *data, long timeout_ms,
+tsc_res tek_sc_sp_download_dm(tek_sc_sp_data_dm *data, long timeout_ms,
                                  const atomic_bool *cancel_flag) {
   // Build the base URL
   auto const curlu = curl_url();
   if (!curlu) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_dm, TEK_SC_ERRC_curl_url);
+    return tsc_mkres_sub(TSC_STATUS_sp_dm, TSC_STATUS_curl_url);
   }
   char path[71];
   snprintf(path, sizeof path,
@@ -258,9 +258,9 @@ tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *data, long timeout_ms,
   curl_url_set(curlu, CURLUPART_PATH, path, 0);
   // Setup curl easy handle
   auto const curl = curl_easy_init();
-  tek_sc_err res;
+  tsc_res res;
   if (!curl) {
-    res = tsc_err_sub(TEK_SC_ERRC_sp_dm, TEK_SC_ERRC_curle_init);
+    res = tsc_mkres_sub(TSC_STATUS_sp_dm, TSC_STATUS_curle_init);
     goto cleanup_curlu;
   }
   tscp_dw_ctx_dm_dp ctx = {
@@ -283,9 +283,9 @@ tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *data, long timeout_ms,
                                data->common.cm_client, &curl_res);
     if (cancel_flag &&
         atomic_load_explicit(cancel_flag, memory_order_relaxed)) {
-      res = tsc_err_basic(TEK_SC_ERRC_paused);
+      res = tsc_mkres_basic(TSC_STATUS_paused);
     }
-    if (!tek_sc_err_success(&res)) {
+    if (!tsc_res_ok(&res)) {
       free(data->common.data);
       data->common.data = nullptr;
       data->common.data_size = 0;
@@ -329,11 +329,16 @@ tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *data, long timeout_ms,
     free(data->common.data);
     data->common.data = nullptr;
     data->common.data_size = 0;
-    res = (tek_sc_err){.type = TEK_SC_ERR_TYPE_curle,
-                       .primary = TEK_SC_ERRC_sp_dm,
-                       .auxiliary = curl_res,
-                       .extra = (int)status,
-                       .uri = url_buf};
+    auto const url_size = url_buf ? (strlen(url_buf) + 1) : 0;
+    tsc_res *inner = malloc(sizeof *inner + url_size);
+    if (inner) {
+      memcpy(&inner[1], url_buf, url_size);
+      *inner = (tsc_res){.curle = {.type = TSC_RES_TYPE_curle, .errc = curl_res, .http_status = status, .url = url_size ? (const char *)&inner[1] : nullptr}};
+    }
+    if (url_buf) {
+      curl_free(url_buf);
+    }
+    res = (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = TSC_STATUS_sp_dm}, .inner = inner};
     goto cleanup_curl;
   }
   // Verify CRC32 checksum if it's provided by a header
@@ -346,11 +351,11 @@ tek_sc_err tek_sc_sp_download_dm(tek_sc_sp_data_dm *data, long timeout_ms,
       free(data->common.data);
       data->common.data = nullptr;
       data->common.data_size = 0;
-      res = tsc_err_sub(TEK_SC_ERRC_sp_dm, TEK_SC_ERRC_crc_mismatch);
+      res = tsc_mkres_sub(TSC_STATUS_sp_dm, TSC_STATUS_crc_mismatch);
       goto cleanup_curl;
     }
   }
-  res = tsc_err_ok();
+  res = tsc_mkres_ok();
 cleanup_curl:
   curl_easy_cleanup(curl);
 cleanup_curlu:
@@ -358,12 +363,12 @@ cleanup_curlu:
   return res;
 }
 
-tek_sc_err tek_sc_sp_download_dp(tek_sc_sp_data_dp *data, long timeout_ms,
+tsc_res tek_sc_sp_download_dp(tek_sc_sp_data_dp *data, long timeout_ms,
                                  const atomic_bool *cancel_flag) {
   // Build the base URL
   auto const curlu = curl_url();
   if (!curlu) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_dp, TEK_SC_ERRC_curl_url);
+    return tsc_mkres_sub(TSC_STATUS_sp_dp, TSC_STATUS_curl_url);
   }
   char path[66];
   snprintf(path, sizeof path, "/depot/%" PRIu32 "/patch/%" PRIu64 "/%" PRIu64,
@@ -371,9 +376,9 @@ tek_sc_err tek_sc_sp_download_dp(tek_sc_sp_data_dp *data, long timeout_ms,
   curl_url_set(curlu, CURLUPART_PATH, path, 0);
   // Setup curl easy handle
   auto const curl = curl_easy_init();
-  tek_sc_err res;
+  tsc_res res;
   if (!curl) {
-    res = tsc_err_sub(TEK_SC_ERRC_sp_dm, TEK_SC_ERRC_curle_init);
+    res = tsc_mkres_sub(TSC_STATUS_sp_dp, TSC_STATUS_curle_init);
     goto cleanup_curlu;
   }
   tscp_dw_ctx_dm_dp ctx = {
@@ -396,9 +401,9 @@ tek_sc_err tek_sc_sp_download_dp(tek_sc_sp_data_dp *data, long timeout_ms,
                                data->common.cm_client, &curl_res);
     if (cancel_flag &&
         atomic_load_explicit(cancel_flag, memory_order_relaxed)) {
-      res = tsc_err_basic(TEK_SC_ERRC_paused);
+      res = tsc_mkres_basic(TSC_STATUS_paused);
     }
-    if (!tek_sc_err_success(&res)) {
+    if (!tsc_res_ok(&res)) {
       free(data->common.data);
       data->common.data = nullptr;
       data->common.data_size = 0;
@@ -442,14 +447,19 @@ tek_sc_err tek_sc_sp_download_dp(tek_sc_sp_data_dp *data, long timeout_ms,
     free(data->common.data);
     data->common.data = nullptr;
     data->common.data_size = 0;
-    res = (tek_sc_err){.type = TEK_SC_ERR_TYPE_curle,
-                       .primary = TEK_SC_ERRC_sp_dp,
-                       .auxiliary = curl_res,
-                       .extra = (int)status,
-                       .uri = url_buf};
+    auto const url_size = url_buf ? (strlen(url_buf) + 1) : 0;
+    tsc_res *inner = malloc(sizeof *inner + url_size);
+    if (inner) {
+      memcpy(&inner[1], url_buf, url_size);
+      *inner = (tsc_res){.curle = {.type = TSC_RES_TYPE_curle, .errc = curl_res, .http_status = status, .url = url_size ? (const char *)&inner[1] : nullptr}};
+    }
+    if (url_buf) {
+      curl_free(url_buf);
+    }
+    res = (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = TSC_STATUS_sp_dp}, .inner = inner};
     goto cleanup_curl;
   }
-  res = tsc_err_ok();
+  res = tsc_mkres_ok();
 cleanup_curl:
   curl_easy_cleanup(curl);
 cleanup_curlu:
@@ -457,13 +467,13 @@ cleanup_curlu:
   return res;
 }
 
-tek_sc_err tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *srv,
+tsc_res tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *srv,
                                     tek_sc_sp_data_chunk *data, long timeout_ms,
                                     const atomic_bool *cancel_flag) {
   // Build the URL
   auto const curlu = curl_url();
   if (!curlu) {
-    return tsc_err_sub(TEK_SC_ERRC_sp_chunk, TEK_SC_ERRC_curl_url);
+    return tsc_mkres_sub(TSC_STATUS_sp_chunk, TSC_STATUS_curl_url);
   }
   curl_url_set(curlu, CURLUPART_SCHEME, srv->supports_https ? "https" : "http",
                0);
@@ -481,9 +491,9 @@ tek_sc_err tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *srv,
   }
   // Setup and run curl easy handle
   auto const curl = curl_easy_init();
-  tek_sc_err res;
+  tsc_res res;
   if (!curl) {
-    res = tsc_err_sub(TEK_SC_ERRC_sp_chunk, TEK_SC_ERRC_curle_init);
+    res = tsc_mkres_sub(TSC_STATUS_sp_chunk, TSC_STATUS_curle_init);
     goto cleanup_curlu;
   }
   tscp_dw_ctx_chunk ctx = {
@@ -494,9 +504,9 @@ tek_sc_err tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *srv,
   res = tscp_sp_run_download(curl, curlu, srv, data->depot_id, data->cm_client,
                              &curl_res);
   if (cancel_flag && atomic_load_explicit(cancel_flag, memory_order_relaxed)) {
-    res = tsc_err_basic(TEK_SC_ERRC_paused);
+    res = tsc_mkres_basic(TSC_STATUS_paused);
   }
-  if (!tek_sc_err_success(&res)) {
+  if (!tsc_res_ok(&res)) {
     goto cleanup_curl;
   }
   if (curl_res != CURLE_OK) {
@@ -506,14 +516,19 @@ tek_sc_err tek_sc_sp_download_chunk(tek_sc_cm_sp_srv_entry *srv,
     if (curl_res == CURLE_HTTP_RETURNED_ERROR) {
       curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
     }
-    res = (tek_sc_err){.type = TEK_SC_ERR_TYPE_curle,
-                       .primary = TEK_SC_ERRC_sp_chunk,
-                       .auxiliary = curl_res,
-                       .extra = (int)status,
-                       .uri = url_buf};
+    auto const url_size = url_buf ? (strlen(url_buf) + 1) : 0;
+    tsc_res *inner = malloc(sizeof *inner + url_size);
+    if (inner) {
+      memcpy(&inner[1], url_buf, url_size);
+      *inner = (tsc_res){.curle = {.type = TSC_RES_TYPE_curle, .errc = curl_res, .http_status = status, .url = url_size ? (const char *)&inner[1] : nullptr}};
+    }
+    if (url_buf) {
+      curl_free(url_buf);
+    }
+    res = (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = TSC_STATUS_sp_chunk}, .inner = inner};
     goto cleanup_curl;
   }
-  res = tsc_err_ok();
+  res = tsc_mkres_ok();
 cleanup_curl:
   curl_easy_cleanup(curl);
 cleanup_curlu:

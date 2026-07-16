@@ -1,6 +1,6 @@
 //===-- am_job_install.c - job install stage implementation ---------------===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -19,8 +19,8 @@
 #include "tek-steamclient/am.h"
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/content.h"
-#include "tek-steamclient/error.h"
 #include "tek-steamclient/os.h"
+#include "tek-steamclient/res.h"
 
 #include <inttypes.h>
 #include <pthread.h>
@@ -41,7 +41,7 @@ struct tscp_amji_wt_ctx {
   /// Pointer to the installation context.
   tscp_amji_ctx *_Nonnull ctx;
   /// The result of running the thread. Receives an error if one occurs.
-  tek_sc_err result;
+  tsc_res result;
 };
 
 /// @copydoc tscp_amji_ctx
@@ -51,7 +51,7 @@ struct tscp_amji_ctx {
   /// Pointer to the job context.
   tsci_am_job_ctx *_Nonnull job_ctx;
   /// Handle for the chunk buffer file.
-  tek_sc_os_handle cb_handle;
+  tsc_os_handle cb_handle;
   /// Number of currently running worker threads.
   _Atomic(uint32_t) num_wts_active;
   /// Current verification progress value.
@@ -113,7 +113,7 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
       // Pause if requested
       if (atomic_load_explicit(state, memory_order_relaxed) ==
           TEK_SC_AM_JOB_STATE_pause_pending) {
-        wt_ctx->result = tsc_err_basic(TEK_SC_ERRC_paused);
+        wt_ctx->result = tsc_mkres_basic(TSC_STATUS_paused);
         return false;
       }
       // Attempt to claim the entry for processing
@@ -135,8 +135,8 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
               copy_args->not_same_dev = true;
             } else {
               wt_ctx->result =
-                  tsci_os_io_err_at(dir->cache_handle, name, TEK_SC_ERRC_am_io,
-                                    errc, TEK_SC_ERR_IO_TYPE_move);
+                  tsci_os_io_err_at(dir->cache_handle, name, TSC_STATUS_am_io,
+                                    errc, TSC_IO_TYPE_move);
               return false;
             }
           }
@@ -145,15 +145,15 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
           copy_args->src_handle = dir->cache_handle;
           copy_args->tgt_handle = dir->handle;
           if (!tsci_os_file_copy(copy_args, name, file->file->size,
-                                 TEK_SC_ERRC_am_io)) {
+                                 TSC_STATUS_am_io)) {
             wt_ctx->result = copy_args->error;
             return false;
           }
         }
         if (!tsci_os_file_apply_flags_at(dir->handle, name, dm_flags)) {
           wt_ctx->result = tsci_os_io_err_at(
-              dir->handle, name, TEK_SC_ERRC_am_io, tsci_os_get_last_error(),
-              TEK_SC_ERR_IO_TYPE_apply_flags);
+              dir->handle, name, TSC_STATUS_am_io, tsci_os_get_last_error(),
+              TSC_IO_TYPE_apply_flags);
           return false;
         }
       } else { // if (file->flags & TEK_SC_DD_FILE_FLAG_download)
@@ -161,8 +161,8 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
         if (dm_flags & TEK_SC_DM_FILE_FLAG_symlink) {
           if (!tsci_os_symlink_at(file->file->target_path, dir->handle, name)) {
             wt_ctx->result = tsci_os_io_err_at(
-                dir->handle, name, TEK_SC_ERRC_am_io, tsci_os_get_last_error(),
-                TEK_SC_ERR_IO_TYPE_symlink);
+                dir->handle, name, TSC_STATUS_am_io, tsci_os_get_last_error(),
+                TSC_IO_TYPE_symlink);
             return false;
           }
         } else {
@@ -170,15 +170,15 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
                                                      TSCI_OS_FILE_ACCESS_rdwr,
                                                      TSCI_OS_FILE_OPT_trunc);
           if (handle == TSCI_OS_INVALID_HANDLE) {
-            wt_ctx->result = tsci_os_io_err_at(
-                dir->handle, name, TEK_SC_ERRC_am_io, tsci_os_get_last_error(),
-                TEK_SC_ERR_IO_TYPE_open);
+            wt_ctx->result =
+                tsci_os_io_err_at(dir->handle, name, TSC_STATUS_am_io,
+                                  tsci_os_get_last_error(), TSC_IO_TYPE_open);
             return false;
           }
           if (!tsci_os_file_apply_flags(handle, dm_flags)) {
-            wt_ctx->result = tsci_os_io_err(handle, TEK_SC_ERRC_am_io,
+            wt_ctx->result = tsci_os_io_err(handle, TSC_STATUS_am_io,
                                             tsci_os_get_last_error(),
-                                            TEK_SC_ERR_IO_TYPE_apply_flags);
+                                            TSC_IO_TYPE_apply_flags);
             tsci_os_close_handle(handle);
             return false;
           }
@@ -220,9 +220,9 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
                                                TSCI_OS_FILE_ACCESS_write,
                                                TSCI_OS_FILE_OPT_sync);
       if (handle == TSCI_OS_INVALID_HANDLE) {
-        wt_ctx->result = tsci_os_io_err_at(
-            dir->handle, file->file->name, TEK_SC_ERRC_am_io,
-            tsci_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+        wt_ctx->result =
+            tsci_os_io_err_at(dir->handle, file->file->name, TSC_STATUS_am_io,
+                              tsci_os_get_last_error(), TSC_IO_TYPE_open);
         atomic_store_explicit(&file->status_a, TEK_SC_JOB_ENTRY_STATUS_pending,
                               memory_order_relaxed);
         tsci_os_futex_wake((_Atomic(uint32_t) *)&file->status_a);
@@ -285,7 +285,7 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
       // Pause if requested
       if (atomic_load_explicit(state, memory_order_relaxed) ==
           TEK_SC_AM_JOB_STATE_pause_pending) {
-        wt_ctx->result = tsc_err_basic(TEK_SC_ERRC_paused);
+        wt_ctx->result = tsc_mkres_basic(TSC_STATUS_paused);
         return false;
       }
       // Copy the chunk
@@ -293,8 +293,8 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
       if (!tsci_os_file_copy_chunk(copy_args, chunk->chunk_buf_offset,
                                    dm_chunk->offset, dm_chunk->size)) {
         wt_ctx->result =
-            tsci_os_io_err(copy_args->src_handle, TEK_SC_ERRC_am_io,
-                           tsci_os_get_last_error(), TEK_SC_ERR_IO_TYPE_copy);
+            tsci_os_io_err(copy_args->src_handle, TSC_STATUS_am_io,
+                           tsci_os_get_last_error(), TSC_IO_TYPE_copy);
         return false;
       }
       // Update delta entries
@@ -361,7 +361,8 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
           atomic_store_explicit(&subdir->status_a, TEK_SC_JOB_ENTRY_STATUS_done,
                                 memory_order_relaxed);
           tsci_os_futex_wake((_Atomic(uint32_t) *)&subdir->status_a);
-          atomic_fetch_add_explicit(&ctx->progress, tscp_amji_count_dir(subdir), memory_order_relaxed);
+          atomic_fetch_add_explicit(&ctx->progress, tscp_amji_count_dir(subdir),
+                                    memory_order_relaxed);
           if (atomic_fetch_sub_explicit(&dir->num_rem_children_a, 1,
                                         memory_order_relaxed) == 1) {
             tsci_am_job_finish_dir(dir);
@@ -377,8 +378,8 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
             break;
           default:
             wt_ctx->result = tsci_os_io_err_at(
-                dir->cache_handle, subdir->dir->name, TEK_SC_ERRC_am_io,
-                tsci_os_get_last_error(), TEK_SC_ERR_IO_TYPE_move);
+                dir->cache_handle, subdir->dir->name, TSC_STATUS_am_io,
+                tsci_os_get_last_error(), TSC_IO_TYPE_move);
             atomic_store_explicit(&subdir->status_a,
                                   TEK_SC_JOB_ENTRY_STATUS_pending,
                                   memory_order_relaxed);
@@ -392,9 +393,9 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
               ? tsci_os_dir_create_at(dir->handle, subdir->dir->name)
               : tsci_os_dir_open_at(dir->handle, subdir->dir->name);
       if (handle == TSCI_OS_INVALID_HANDLE) {
-        wt_ctx->result = tsci_os_io_err_at(
-            dir->handle, subdir->dir->name, TEK_SC_ERRC_am_io,
-            tsci_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+        wt_ctx->result =
+            tsci_os_io_err_at(dir->handle, subdir->dir->name, TSC_STATUS_am_io,
+                              tsci_os_get_last_error(), TSC_IO_TYPE_open);
         atomic_store_explicit(&subdir->status_a,
                               TEK_SC_JOB_ENTRY_STATUS_pending,
                               memory_order_relaxed);
@@ -424,8 +425,8 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
             tsci_os_dir_open_at(dir->cache_handle, subdir->dir->name);
         if (subdir->cache_handle == TSCI_OS_INVALID_HANDLE) {
           wt_ctx->result = tsci_os_io_err_at(
-              dir->cache_handle, subdir->dir->name, TEK_SC_ERRC_am_io,
-              tsci_os_get_last_error(), TEK_SC_ERR_IO_TYPE_open);
+              dir->cache_handle, subdir->dir->name, TSC_STATUS_am_io,
+              tsci_os_get_last_error(), TSC_IO_TYPE_open);
           atomic_store_explicit(&subdir->status_a,
                                 TEK_SC_JOB_ENTRY_STATUS_pending,
                                 memory_order_relaxed);
@@ -498,11 +499,11 @@ static bool tscp_amji_process_dir(tscp_amji_ctx *_Nonnull ctx,
   tscp_amji_wt_ctx *const wt_ctx = arg;
   auto const ctx = wt_ctx->ctx;
   const int ind = wt_ctx - ctx->wt_ctxs;
-  tek_sc_os_char name[16];
+  tsc_os_char name[16];
   TSCI_OS_SNPRINTF(name, sizeof name / sizeof *name,
-                   TEK_SC_OS_STR("tsc worker #%u"), ind);
+                   TSC_OS_STR("tsc worker #%u"), ind);
   tsci_os_set_thread_name(name);
-  wt_ctx->result = tsc_err_ok();
+  wt_ctx->result = tsc_mkres_ok();
   tsci_os_copy_args copy_args;
   copy_args.not_same_dev = false;
   copy_args.buf = ctx->buffer + 0x100000 * ind;
@@ -566,8 +567,8 @@ static int64_t tscp_amji_init_dir(tek_sc_dd_dir *_Nonnull dir) {
 
 //===-- Internal function -------------------------------------------------===//
 
-tek_sc_err tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
-                               tsci_am_job_ctx *ctx) {
+tsc_res tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
+                            tsci_am_job_ctx *ctx) {
   tscp_amji_ctx ictx;
   ictx.desc = desc;
   ictx.job_ctx = ctx;
@@ -583,27 +584,26 @@ tek_sc_err tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
                 TEK_SC_AM_UPD_TYPE_stage | TEK_SC_AM_UPD_TYPE_progress);
     if (atomic_load_explicit(&job->state, memory_order_relaxed) ==
         TEK_SC_AM_JOB_STATE_pause_pending) {
-      return tsc_err_basic(TEK_SC_ERRC_paused);
+      return tsc_mkres_basic(TSC_STATUS_paused);
     }
   }
   atomic_init(&root_delta_dir->ref_count, -1);
   // Open/set item's root installation directory handle
   auto const ws_item_id = desc->desc.id.ws_item_id;
   if (ws_item_id) {
-    tek_sc_os_char dir_name[21];
+    tsc_os_char dir_name[21];
     TSCI_OS_SNPRINTF(dir_name, sizeof dir_name / sizeof *dir_name,
-                     TEK_SC_OS_STR("%" PRIu64), ws_item_id);
+                     TSC_OS_STR("%" PRIu64), ws_item_id);
     root_delta_dir->handle = tsci_os_dir_create_at(am->ws_dir_handle, dir_name);
     if (root_delta_dir->handle == TSCI_OS_INVALID_HANDLE) {
-      return tsci_os_io_err_at(am->ws_dir_handle, dir_name, TEK_SC_ERRC_am_io,
-                               tsci_os_get_last_error(),
-                               TEK_SC_ERR_IO_TYPE_open);
+      return tsci_os_io_err_at(am->ws_dir_handle, dir_name, TSC_STATUS_am_io,
+                               tsci_os_get_last_error(), TSC_IO_TYPE_open);
     }
   } else {
     root_delta_dir->handle = am->inst_dir_handle;
   }
   root_delta_dir->cache_handle = ctx->img_dir_handle;
-  tek_sc_err res;
+  tsc_res res;
   // Scan all delta files to determine if chunk buffer file is needed
   ictx.cb_handle = TSCI_OS_INVALID_HANDLE;
   for (int i = 0; i < ctx->delta.num_files; ++i) {
@@ -612,12 +612,12 @@ tek_sc_err tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
         TEK_SC_DD_FILE_FLAG_download) {
       // Open the chunk buffer file right here
       ictx.cb_handle =
-          tsci_os_file_open_at(ctx->dir_handle, TEK_SC_OS_STR("chunk_buf"),
+          tsci_os_file_open_at(ctx->dir_handle, TSC_OS_STR("chunk_buf"),
                                TSCI_OS_FILE_ACCESS_read, TSCI_OS_FILE_OPT_sync);
       if (ictx.cb_handle == TSCI_OS_INVALID_HANDLE) {
-        res = tsci_os_io_err_at(ctx->dir_handle, TEK_SC_OS_STR("chunk_buf"),
-                                TEK_SC_ERRC_am_io, tsci_os_get_last_error(),
-                                TEK_SC_ERR_IO_TYPE_open);
+        res = tsci_os_io_err_at(ctx->dir_handle, TSC_OS_STR("chunk_buf"),
+                                TSC_STATUS_am_io, tsci_os_get_last_error(),
+                                TSC_IO_TYPE_open);
         goto close_root_dir;
       }
       break;
@@ -630,12 +630,12 @@ tek_sc_err tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
   const size_t buf_size = 0x100000 * num_threads;
   ictx.buffer = tsci_os_mem_alloc(buf_size);
   if (!ictx.buffer) {
-    res = tsci_err_os(TEK_SC_ERRC_mem_alloc, tsci_os_get_last_error());
+    res = tsci_err_os(TSC_STATUS_mem_alloc, tsci_os_get_last_error());
     goto close_cb_file;
   }
   ictx.wt_ctxs = malloc(sizeof *ictx.wt_ctxs * num_threads);
   if (!ictx.wt_ctxs) {
-    res = tsc_err_basic(TEK_SC_ERRC_mem_alloc);
+    res = tsc_mkres_basic(TSC_STATUS_mem_alloc);
     goto free_buffer;
   }
   for (int i = 0; i < num_threads; ++i) {
@@ -644,12 +644,12 @@ tek_sc_err tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
   // Start worker threads
   pthread_attr_t attr;
   if (pthread_attr_init(&attr)) {
-    res = tsc_err_basic(TEK_SC_ERRC_wt_start);
+    res = tsc_mkres_basic(TSC_STATUS_wt_start);
     goto free_arrs;
   }
   if (pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED)) {
     pthread_attr_destroy(&attr);
-    res = tsc_err_basic(TEK_SC_ERRC_wt_start);
+    res = tsc_mkres_basic(TSC_STATUS_wt_start);
     goto free_arrs;
   }
   for (int i = 0; i < num_threads; ++i) {
@@ -667,9 +667,9 @@ tek_sc_err tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
         tsci_os_futex_wait(&ictx.num_wts_active, num, UINT32_MAX);
       }
       for (int j = 0; j < i; ++j) {
-        free((void *)ictx.wt_ctxs[j].result.uri);
+        free(ictx.wt_ctxs[j].result.inner);
       }
-      res = tsc_err_basic(TEK_SC_ERRC_wt_start);
+      res = tsc_mkres_basic(TSC_STATUS_wt_start);
       goto free_arrs;
     }
   }
@@ -687,17 +687,20 @@ tek_sc_err tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
     }
   }
   // Gather worker thread context results
-  res = tsc_err_ok();
+  res = tsc_mkres_ok();
   for (int i = 0; i < num_threads; ++i) {
     auto const wt_res = &ictx.wt_ctxs[i].result;
-    if (tek_sc_err_success(wt_res)) {
+    if (wt_res->type == TSC_RES_TYPE_status &&
+        wt_res->status.status == TSC_STATUS_ok) {
       continue;
     }
-    if (tek_sc_err_success(&res) || (res.primary == TEK_SC_ERRC_paused &&
-                                     wt_res->primary != TEK_SC_ERRC_paused)) {
+    if (res.type == TSC_RES_TYPE_status &&
+        (res.status.status == TSC_STATUS_ok ||
+         (res.status.status == TSC_STATUS_paused &&
+          wt_res->status.status != TSC_STATUS_paused))) {
       res = *wt_res;
     } else {
-      free((void *)wt_res->uri);
+      free(wt_res->inner);
     }
   }
   // Make sure no dangling handles are left opened
@@ -718,7 +721,8 @@ tek_sc_err tsci_am_job_install(tek_sc_am *am, tsci_am_item_desc *desc,
       tsci_os_close_handle(dir->cache_handle);
     }
   }
-  if (tek_sc_err_success(&res) && ctx->delta.num_deletions) {
+  if (res.type == TSC_RES_TYPE_status && res.status.status == TSC_STATUS_ok &&
+      ctx->delta.num_deletions) {
     // Reset delta progress and set the next stage if available
     // Chunk progress is not used at deletion stage
     for (int i = 0; i < ctx->delta.num_files; ++i) {
