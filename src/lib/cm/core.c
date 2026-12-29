@@ -478,7 +478,7 @@ tsc_cm_srv_list tsc_cm_get_srv_list(tsc_cell_id cell_id, long timeout_ms,
   }
   curl_easy_cleanup(dw.curl);
   dw.curl = nullptr;
-  auto const list = tsci_cm_parse_srv_list(dw.buf, dw.buf_size, res);
+  auto const list = tsci_cm_parse_srv_list(dw.buf, dw.offset, res);
   free(dw.buf);
   return list;
 }

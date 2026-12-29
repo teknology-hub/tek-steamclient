@@ -134,11 +134,11 @@ if zlib_dep.name() == 'zlib'
   lib_args += ['-DZLIB_CONST']
 endif # zlib_dep.name() == 'zlib'
 lib_deps = [
-  dependency('RapidJSON'),
   dependency('libcrypto'),
   dependency('libcurl'),
   dependency('libuv'),
   dependency('protobuf-lite'),
+  dependency('simdjson'),
   dependency('sqlite3'),
   dependency('threads'),
   zlib_dep

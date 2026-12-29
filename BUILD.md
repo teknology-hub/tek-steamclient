@@ -21,9 +21,9 @@ Here's the list of libraries that tek-steamclient depends on:
 |-|-|
 |libcrypto from [OpenSSL](https://www.openssl.org)|AES-256 CBC and ECB decryption, SHA-1 hashing, RSA encryption|
 |[libcurl](https://curl.se)|HTTP(S) downloads and WebSocket connections|
-|[libuv](https://libuv.org/)|Event loop for CM client's WebSocket connections|
+|[libuv](https://libuv.org)|Event loop for CM client's WebSocket connections|
 |protobuf-lite from [Protobuf](https://protobuf.dev)|Serialization and deserialization of Protobuf messages used by Steam|
-|[RapidJSON](https://rapidjson.org/)|JSON parsing|
+|[simdjson](https://simdjson.org)|JSON parsing|
 |[SQLite3](https://sqlite.org/index.html)|Cache and state storage in database files|
 |[zlib](https://www.zlib.net) or [zlib-ng](https://github.com/zlib-ng/zlib-ng)|GZip decompression, CRC32 checksums|
 |[GNU gettext](https://www.gnu.org/software/gettext/gettext.html) (optional)|Localization|

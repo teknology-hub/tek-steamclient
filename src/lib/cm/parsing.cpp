@@ -24,8 +24,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
-#include <rapidjson/document.h>
-#include <rapidjson/reader.h>
+#include <simdjson.h>
 #include <span>
 #include <string>
 #include <string_view>
@@ -40,60 +39,59 @@ struct [[gnu::visibility("internal")]] pending_del {
 
 } // namespace
 
+using namespace simdjson;
 using namespace tek::steamclient;
 
 extern "C" {
 
 tsc_cm_srv_list tsci_cm_parse_srv_list(const void *buf, size_t size,
                                        tsc_res *res) {
-  rapidjson::Document doc;
-  doc.Parse<rapidjson::kParseStopWhenDoneFlag>(static_cast<const char *>(buf),
-                                               size);
-  if (doc.HasParseError() || !doc.IsObject()) {
+  const padded_input input{static_cast<const char *>(buf), size};
+  ondemand::parser parser;
+  ondemand::document doc;
+  const auto err{[res](tsc_status status) {
     if (res) {
-      *res = mkres(TSC_STATUS_json_parse);
+      *res = mkres(status);
     }
+  }};
+  if (parser.iterate(input).get(doc)) {
+    err(TSC_STATUS_json_parse);
     return {};
   }
-  const auto response{doc.FindMember("response")};
-  if (response == doc.MemberEnd() || !response->value.IsObject()) {
-    if (res) {
-      *res = mkres(TSC_STATUS_invalid_data);
-    }
+  ondemand::object response;
+  if (doc["response"].get_object().get(response)) {
+    err(TSC_STATUS_invalid_data);
     return {};
   }
-  const auto serverlist{response->value.FindMember("serverlist")};
-  if (serverlist == response->value.MemberEnd() ||
-      !serverlist->value.IsArray()) {
-    if (res) {
-      *res = mkres(TSC_STATUS_invalid_data);
-    }
+  ondemand::array serverlist;
+  if (response["serverlist"].get_array().get(serverlist)) {
+    err(TSC_STATUS_invalid_data);
     return {};
   }
-  const auto serverlist_arr{serverlist->value.GetArray()};
-  const auto num_srvs{serverlist_arr.Size()};
+  std::size_t num_srvs;
+  if (serverlist.count_elements().get(num_srvs)) {
+    err(TSC_STATUS_json_parse);
+    return {};
+  }
   if (!num_srvs) {
-    if (res) {
-      *res = mkres(TSC_STATUS_cm_server_list_empty);
-    }
+    err(TSC_STATUS_cm_server_list_empty);
     return {};
   }
   std::size_t str_size{};
-  for (const auto &ent : serverlist_arr) {
-    const auto endpoint{ent.FindMember("endpoint")};
-    if (endpoint == ent.MemberEnd() || !endpoint->value.IsString()) {
-      if (res) {
-        *res = mkres(TSC_STATUS_invalid_data);
-      }
+  for (auto element : serverlist) {
+    ondemand::object ent;
+    if (element.get_object().get(ent)) {
+      err(TSC_STATUS_invalid_data);
       return {};
     }
-    const auto colon_pos{std::string_view{endpoint->value.GetString(),
-                                          endpoint->value.GetStringLength()}
-                             .find(':')};
+    std::string_view endpoint;
+    if (ent["endpoint"].get_string().get(endpoint)) {
+      err(TSC_STATUS_invalid_data);
+      return {};
+    }
+    const auto colon_pos{endpoint.find(':')};
     if (colon_pos == std::string_view::npos || !colon_pos) {
-      if (res) {
-        *res = mkres(TSC_STATUS_invalid_data);
-      }
+      err(TSC_STATUS_invalid_data);
       return {};
     }
     str_size += colon_pos + 1;
@@ -102,38 +100,38 @@ tsc_cm_srv_list tsci_cm_parse_srv_list(const void *buf, size_t size,
       static_cast<tsc_cm_srv_ent *>(
           std::malloc(num_srvs * sizeof(tsc_cm_srv_ent) + str_size))};
   if (!srvs) {
-    if (res) {
-      *res = mkres(TSC_STATUS_mem_alloc);
-    }
+    err(TSC_STATUS_mem_alloc);
     return {};
   }
   const std::span span{srvs.get(), num_srvs};
   auto cur_srv{span.begin()};
+  serverlist.reset();
   for (auto cur_str{reinterpret_cast<char *>(std::to_address(span.end()))};
-       const auto &ent : serverlist_arr) {
-    const auto &endpoint{ent["endpoint"]};
-    const std::string_view view{endpoint.GetString(),
-                                endpoint.GetStringLength()};
-    const auto colon_pos{view.find(':')};
+       auto element : serverlist) {
+    ondemand::object ent;
+    if (element.get_object().get(ent)) {
+      err(TSC_STATUS_invalid_data);
+      return {};
+    }
+    std::string_view endpoint;
+    if (ent["endpoint"].get_string().get(endpoint)) {
+      err(TSC_STATUS_invalid_data);
+      return {};
+    }
+    const auto colon_pos{endpoint.find(':')};
     std::uint16_t port;
-    if (std::from_chars(&view[colon_pos + 1], view.end(), port).ec !=
+    if (std::from_chars(&endpoint[colon_pos + 1], endpoint.end(), port).ec !=
         std::errc{}) {
-      if (res) {
-        *res = mkres(TSC_STATUS_invalid_data);
-      }
+      err(TSC_STATUS_invalid_data);
       return {};
     }
-    const auto wtd_load{ent.FindMember("wtd_load")};
-    if (wtd_load == ent.MemberEnd() || !wtd_load->value.IsFloat()) {
-      if (res) {
-        *res = mkres(TSC_STATUS_invalid_data);
-      }
+    float wtd_load;
+    if (ent["wtd_load"].get_float().get(wtd_load)) {
+      err(TSC_STATUS_invalid_data);
       return {};
     }
-    *cur_srv++ = {.hostname = cur_str,
-                  .port = port,
-                  .wtd_load = wtd_load->value.GetFloat()};
-    cur_str = std::ranges::copy_n(view.data(), colon_pos, cur_str).out;
+    *cur_srv++ = {.hostname = cur_str, .port = port, .wtd_load = wtd_load};
+    cur_str = std::ranges::copy_n(endpoint.data(), colon_pos, cur_str).out;
     *cur_str++ = '\0';
   }
   std::ranges::sort(span, [](const auto &left, const auto &right) {
@@ -149,44 +147,37 @@ tsc_cm_srv_list tsci_cm_parse_srv_list(const void *buf, size_t size,
 }
 
 bool tsc_cm_parse_auth_token(const char *token, tsc_cm_auth_token_info *info) {
-  // This string copy also provides a mutable buffer for in-situ Base64
-  //    decoding and JSON parsing
-  std::string token_str{token};
+  std::string_view view{token};
   // The token should contain 3 Base64 strings separated by a dot, we need the
   //    second one
-  if (std::ranges::count(token_str, '.') != 2) {
+  if (std::ranges::count(view, '.') != 2) {
     return false;
   }
-  const auto start_pos{token_str.find('.') + 1};
-  const int json_len{tsci_u_base64_decode(
-      &token_str[start_pos], token_str.rfind('.') - start_pos,
-      reinterpret_cast<unsigned char *>(token_str.data()))};
-  token_str[json_len] = '\0'; // Null terminator required for in-situ parsing
-  rapidjson::Document doc;
-  doc.ParseInsitu<rapidjson::kParseStopWhenDoneFlag>(token_str.data());
-  if (doc.HasParseError() || !doc.IsObject()) {
+  view = view.substr(view.find('.') + 1);
+  view = view.substr(0, view.find('.'));
+  std::string str;
+  str.resize_and_overwrite(view.length(), [&view](auto buf, auto size) {
+    return tsci_u_base64_decode(view.data(), size,
+                                reinterpret_cast<unsigned char *>(buf));
+  });
+  ondemand::parser parser;
+  ondemand::document doc;
+  if (parser.iterate(str).get(doc)) {
     return false;
   }
-  const auto sub{doc.FindMember("sub")};
-  if (sub == doc.MemberEnd() || !sub->value.IsString()) {
+  if (doc["sub"].get_uint64_in_string().get(info->steam_id)) {
     return false;
   }
-  if (const std::string_view view{sub->value.GetString(),
-                                  sub->value.GetStringLength()};
-      std::from_chars(view.begin(), view.end(), info->steam_id).ec !=
-      std::errc{}) {
+  uint64_t exp;
+  if (doc["exp"].get_uint64().get(exp)) {
     return false;
   }
-  const auto exp{doc.FindMember("exp")};
-  if (exp == doc.MemberEnd() || !exp->value.IsUint64()) {
+  info->expires = exp;
+  uint32_t per;
+  if (doc["per"].get_uint32().get(per)) {
     return false;
   }
-  info->expires = exp->value.GetUint64();
-  const auto per{doc.FindMember("per")};
-  if (per == doc.MemberEnd() || !per->value.IsInt()) {
-    return false;
-  }
-  info->renewable = per->value.GetInt() == 1;
+  info->renewable = per == 1;
   return true;
 }
 

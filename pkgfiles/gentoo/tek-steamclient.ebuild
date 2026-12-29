@@ -27,6 +27,7 @@ COMMON_DEPEND="
 	dev-libs/libuv
 	dev-libs/openssl
 	dev-libs/protobuf:=[protobuf(+)]
+	dev-libs/simdjson
 	!games-util/tek-steamclient:*
 	net-misc/curl[ssl,websockets(-)]
 	app-manager? (
@@ -45,13 +46,10 @@ COMMON_DEPEND="
 	zlib-ng? ( sys-libs/zlib-ng )
 	!zlib-ng? ( virtual/zlib )
 "
-DEPEND="
-	${COMMON_DEPEND}
-	dev-libs/rapidjson
-"
+DEPEND="${COMMON_DEPEND}"
 BDEPEND="
-dev-libs/protobuf:=[protoc(+)]
-nls? ( sys-devel/gettext )
+	dev-libs/protobuf:=[protoc(+)]
+	nls? ( sys-devel/gettext )
 "
 RDEPEND="${COMMON_DEPEND}"
 
