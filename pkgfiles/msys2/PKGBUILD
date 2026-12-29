@@ -92,9 +92,9 @@ package_tek-steamclient-dist() {
   cp "${srcdir}/build-${MSYSTEM}-dist/libtek-steamclient-${pkgver::1}.dll" ./
   "${MINGW_PREFIX}/bin/strip" --strip-unneeded "libtek-steamclient-${pkgver::1}.dll"
   cp "${srcdir}/build-${MSYSTEM}-dist/libtek-steamclient-${pkgver::1}.pdb" ./
-  cp "${srcdir}/build-${MSYSTEM}-dist/tek-sc-cli.exe" ./
-  "${MINGW_PREFIX}/bin/strip" --strip-unneeded tek-sc-cli.exe
-  cp "${srcdir}/build-${MSYSTEM}-dist/tek-sc-cli.pdb" ./
+  cp "${srcdir}/build-${MSYSTEM}-dist/tsc-cli.exe" ./
+  "${MINGW_PREFIX}/bin/strip" --strip-unneeded tsc-cli.exe
+  cp "${srcdir}/build-${MSYSTEM}-dist/tsc-cli.pdb" ./
 }
 
 # template start; name=mingw-w64-splitpkg-wrappers; version=1.0;

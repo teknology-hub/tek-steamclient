@@ -30,14 +30,14 @@ int tscl_process_args(int argc, tsc_os_char **argv, tscl_command **cmds) {
     return 0;
   }
   if (!tscl_os_strcmp(argv[1], TSC_OS_STR("--help"))) {
-    // L18N: output of tek-sc-cli's "--help" command-line argument (main part)
+    // L18N: output of tsc-cli's "--help" command-line argument (main part)
     // Here and further, command names cannot be translated; you may however
     //    translate stuff in <angled brackets>, but make sure to use the same
     //    translations in other messages that reference them, e.g. error ones
-    puts(tsc_gettext("Usage: tek-sc-cli - run interactively, allowing you to "
+    puts(tsc_gettext("Usage: tsc-cli - run interactively, allowing you to "
                      "enter commands one at a time\n"
-                     "    OR tek-sc-cli <option> - see options below\n"
-                     "    OR tek-sc-cli <commands...> - execute commands with "
+                     "    OR tsc-cli <option> - see options below\n"
+                     "    OR tsc-cli <commands...> - execute commands with "
                      "their arguments in order they appear in the command "
                      "line, then exit. See commands below\n\n"
                      "Options:\n"
@@ -48,7 +48,7 @@ int tscl_process_args(int argc, tsc_os_char **argv, tscl_command **cmds) {
                      "  exit  (interactive mode only) Exit the program\n"
                      "  quit  (interactive mode only) Synonym for \"exit\""));
 #ifdef TSCB_AM
-    // L18N: output of tek-sc-cli's "--help" command-line argument (application
+    // L18N: output of tsc-cli's "--help" command-line argument (application
     //    manager module).
     puts(tsc_gettext(
         " Application manager:\n"
@@ -87,7 +87,7 @@ int tscl_process_args(int argc, tsc_os_char **argv, tscl_command **cmds) {
         "for specified item, cleaning up its cache directory and resetting its "
         "state"));
 #ifdef TSCB_CLI_DUMP
-    // L18N: output of tek-sc-cli's "--help" command-line argument ("am dump"
+    // L18N: output of tsc-cli's "--help" command-line argument ("am dump"
     //    command)
     puts(tsc_gettext(
         "  am dump <type> <item_id> <manifest_id>                Dump "
@@ -101,7 +101,7 @@ int tscl_process_args(int argc, tsc_os_char **argv, tscl_command **cmds) {
 #endif // def TSCB_CLI_DUMP
 #endif // def TSCB_AM
 #ifdef TSCB_S3C
-    // L18N: output of tek-sc-cli's "--help" command-line argument ("s3c
+    // L18N: output of tsc-cli's "--help" command-line argument ("s3c
     //    sync-manifest" command)
     puts(tsc_gettext(
         " tek-s3 client:\n"

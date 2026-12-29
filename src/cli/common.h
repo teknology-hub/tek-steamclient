@@ -1,4 +1,4 @@
-//===-- common.h - common tek-sc-cli declarations -------------------------===//
+//===-- common.h - common tsc-cli declarations ----------------------------===//
 //
 // Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
@@ -39,7 +39,7 @@
 
 #endif // def TSCB_GETTEXT else
 
-/// Global tek-sc-cli context.
+/// Global tsc-cli context.
 typedef struct tscl_ctx tscl_ctx;
 /// @copydoc tscl_ctx
 struct tscl_ctx {

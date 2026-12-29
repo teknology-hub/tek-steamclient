@@ -1,4 +1,4 @@
-//===-- main.c - tek-sc-cli entry point -----------------------------------===//
+//===-- main.c - tsc-cli entry point --------------------------------------===//
 //
 // Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
@@ -9,12 +9,12 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// Entry point and initial setup code for tek-sc-cli.
+/// Entry point and initial setup code for tsc-cli.
 ///
 //===----------------------------------------------------------------------===//
 #include "common.h"
 
-#include "config.h"
+#include "config.h" // IWYU pragma: keep
 #include "os.h"
 #ifdef TSCB_AM
 #include "tek-steamclient/am.h"

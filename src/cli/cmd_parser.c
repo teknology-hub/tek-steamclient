@@ -9,7 +9,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// Implementation of tek-sc-cli command parser.
+/// Implementation of tsc-cli command parser.
 ///
 //===----------------------------------------------------------------------===//
 #include "common.h"

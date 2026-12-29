@@ -9,7 +9,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// Implementation of tek-sc-cli command runner.
+/// Implementation of tsc-cli command runner.
 ///
 //===----------------------------------------------------------------------===//
 #include "common.h"
@@ -344,7 +344,7 @@ static void tscl_job_sig_handler() { tek_sc_am_pause_job(tscl_job_desc); }
 tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
   switch (cmd->type) {
   case TSCL_CMD_TYPE_help:
-    // L18N: output of tek-sc-cli's "help" command (main part)
+    // L18N: output of tsc-cli's "help" command (main part)
     // Here and further, command names cannot be translated; you may however
     //    translate stuff in <angled brackets>, but make sure to use the same
     //    translations in other messages that reference them, e.g. error ones
@@ -353,7 +353,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
                      "  exit - Exit the program\n"
                      "  quit - Synonym for \"exit\""));
 #ifdef TSCB_AM
-    // L18N: output of tek-sc-cli's "help" command (application manager module).
+    // L18N: output of tsc-cli's "help" command (application manager module).
     puts(tsc_gettext(
         "Application manager commands:\n"
         "  am init <path> - Initialize application manager at specified "
@@ -387,7 +387,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
         "  am cancel-job <item_id> - Cancel a job for specified item, cleaning "
         "up its cache directory and resetting its state"));
 #ifdef TSCB_CLI_DUMP
-    // L18N: output of tek-sc-cli's "help" command ("am dump" command)
+    // L18N: output of tsc-cli's "help" command ("am dump" command)
     puts(tsc_gettext(
         "  am dump <type> <item_id> <manifest_id> - Dump specified "
         "tek-steamclient content file into a human-readable text file at "
@@ -400,7 +400,7 @@ tscl_cmd_res tscl_run_cmd(const tscl_command *cmd) {
 #endif // def TSCB_CLI_DUMP
 #endif // def TSCB_AM
 #ifdef TSCB_S3C
-    // L18N: output of tek-sc-cli's "help" command ("s3c sync-manifest" command)
+    // L18N: output of tsc-cli's "help" command ("s3c sync-manifest" command)
     puts(tsc_gettext(
         "tek-s3 client commands:\n"
         "  s3c sync-manifest <url> - Synchronize manifest of tek-s3 server at "

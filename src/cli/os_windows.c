@@ -273,7 +273,7 @@ free_buf:
 #else  // def TSC_STATIC
   tsc_load_locale(buf);
   // Text domains are set per-module, need to do it here as well to localize
-  //    tek-sc-cli messages
+  //    tsc-cli messages
   libintl_wbindtextdomain("tek-steamclient", buf);
 #endif // def TSC_STATIC else
   free(buf);
