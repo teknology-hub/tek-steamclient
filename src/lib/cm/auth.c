@@ -19,7 +19,6 @@
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cm.h"
 #include "tek-steamclient/res.h"
-#include "utils.h"
 
 #include <openssl/bn.h>
 #include <openssl/core_names.h>
@@ -258,6 +257,7 @@ static bool tscp_cm_proc_gprpk(tsci_cm_job_await_ent *_Nonnull job,
     req->cb(client, req, client->user_data);
     return true;
   }
+  tsc_status err = TSC_STATUS_cm_pass_encryption;
   auto const param_bld = OSSL_PARAM_BLD_new();
   if (!param_bld) {
     goto enc_err;
@@ -313,9 +313,12 @@ static bool tscp_cm_proc_gprpk(tsci_cm_job_await_ent *_Nonnull job,
     goto free_pk_ctx2;
   }
   EVP_PKEY_CTX_free(pk_ctx);
-  char b64_pass[684];
-  enc_pass_len = tsci_u_base64_encode(enc_pass, enc_pass_len, b64_pass);
-  b64_pass[enc_pass_len] = '\0';
+  err = TSC_STATUS_b64_enc;
+  unsigned char b64_pass[685];
+  enc_pass_len = EVP_EncodeBlock(b64_pass, enc_pass, enc_pass_len);
+  if (!enc_pass_len) {
+    goto enc_err;
+  }
   tsci_cm_job_await_ent *const job_basvc = malloc(sizeof *job_basvc);
   if (!job_basvc) {
     atomic_store_explicit(&client->auth_ctx, nullptr, memory_order_relaxed);
@@ -334,8 +337,9 @@ static bool tscp_cm_proc_gprpk(tsci_cm_job_await_ent *_Nonnull job,
   job_basvc->timer_state = TSCI_CM_TIMER_STATE_inactive;
   tsc_status errc;
   auto const ent = tsci_cm_enc_auth_basvc(
-      client, job_id, auth_req->device_name, auth_req->account_name, b64_pass,
-      enc_pass_len, res->timestamp, client->lib->os_type, &errc);
+      client, job_id, auth_req->device_name, auth_req->account_name,
+      (const char *)b64_pass, enc_pass_len, res->timestamp,
+      client->lib->os_type, &errc);
   if (!ent) {
     free(job_basvc);
     atomic_store_explicit(&client->auth_ctx, nullptr, memory_order_relaxed);
@@ -368,7 +372,7 @@ free_param_bld:
 enc_err:
   atomic_store_explicit(&client->auth_ctx, nullptr, memory_order_relaxed);
   free(ctx);
-  req->result = tsc_mkres_status(TSC_STATUS_cm_pass_encryption);
+  req->result = tsc_mkres_status(err);
   req->cb(client, req, client->user_data);
 free_res:
   free(res);

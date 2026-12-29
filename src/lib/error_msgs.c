@@ -58,7 +58,7 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
   case TSC_STATUS_cm_alr_logged_on:
     return tsc_gettext("CM client is already logged onto an account");
   case TSC_STATUS_aes_decryption:
-    return tsc_gettext("AES decryption error");
+    return tsc_gettext("AES decryption failure");
   case TSC_STATUS_aio_init:
     return tsc_gettext("Failed to initialize asynchronous I/O context");
   case TSC_STATUS_am_create:
@@ -88,6 +88,10 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext("Failed to set Steam Workshop item directory");
   case TSC_STATUS_am_wt:
     return tsc_gettext("Worker thread error");
+  case TSC_STATUS_b64_dec:
+    return tsc_gettext("base64 decoding failure");
+  case TSC_STATUS_b64_enc:
+    return tsc_gettext("base64 encoding failure");
   case TSC_STATUS_cache_db_open:
     return tsc_gettext("Failed to open cache database file");
   case TSC_STATUS_cache_db_pragma:
@@ -118,7 +122,8 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext(
         "There is another incomplete authentication session on the client");
   case TSC_STATUS_cm_another_logon:
-    return tsc_gettext("There is another outstanding logon request on this client instance");
+    return tsc_gettext(
+        "There is another outstanding logon request on this client instance");
   case TSC_STATUS_cm_auth:
     return tsc_gettext("Steam CM authenticaiton session failed");
   case TSC_STATUS_cm_changes:
@@ -219,7 +224,7 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
   case TSC_STATUS_invalid_url:
     return tsc_gettext("Invalid URL was specified");
   case TSC_STATUS_json_parse:
-    return tsc_gettext("JSON parsing error");
+    return tsc_gettext("JSON parsing failure");
   case TSC_STATUS_lzma:
     return tsc_gettext("LZMA decompression failure");
   case TSC_STATUS_magic_mismatch:
@@ -258,7 +263,7 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
   case TSC_STATUS_s3c_ws_timeout:
     return tsc_gettext("Timed out waiting for server response");
   case TSC_STATUS_sha:
-    return tsc_gettext("SHA-1 hashing error");
+    return tsc_gettext("SHA-1 hashing failure");
   case TSC_STATUS_sp_chunk:
     return tsc_gettext("Failed to download chunk from SteamPipe");
   case TSC_STATUS_sp_decode:
@@ -298,7 +303,7 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext(
         "Verification cache does not bind to the provided manifest");
   case TSC_STATUS_vdf_parse:
-    return tsc_gettext("VDF parsing error");
+    return tsc_gettext("VDF parsing failure");
   case TSC_STATUS_wt_start:
     return tsc_gettext("Failed to start a worker thread");
   case TSC_STATUS_zip:

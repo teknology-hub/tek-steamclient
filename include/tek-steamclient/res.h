@@ -63,7 +63,7 @@ enum tsc_status {
   TSC_STATUS_up_to_date,
   /// The first status code indicating an error.
   TSC_STATUS_error,
-  /// AES decryption error.
+  /// AES decryption failure.
   TSC_STATUS_aes_decryption = TSC_STATUS_error,
   /// Failed to initialize asynchronous I/O context.
   TSC_STATUS_aio_init,
@@ -92,6 +92,10 @@ enum tsc_status {
   TSC_STATUS_am_ws_dir,
   /// Worker thread error.
   TSC_STATUS_am_wt,
+  /// base64 decoding failure.
+  TSC_STATUS_b64_dec,
+  /// base64 encoding failure.
+  TSC_STATUS_b64_enc,
   /// Failed to open cache database file.
   TSC_STATUS_cache_db_open,
   /// Failed to set a cache database pragma.
@@ -209,7 +213,7 @@ enum tsc_status {
   TSC_STATUS_delta_patch_mismatch,
   /// Depot decryption key not found in the cache.
   TSC_STATUS_depot_key_not_found,
-  /// GZip decompression error.
+  /// GZip decompression failure.
   TSC_STATUS_gzip,
   /// HTTP download failed.
   TSC_STATUS_http_dw,
@@ -217,9 +221,9 @@ enum tsc_status {
   TSC_STATUS_invalid_data,
   /// Invalid URL was specified.
   TSC_STATUS_invalid_url,
-  /// JSON parsing error.
+  /// JSON parsing failure.
   TSC_STATUS_json_parse,
-  /// LZMA decompression error.
+  /// LZMA decompression failure.
   TSC_STATUS_lzma,
   /// Magic number mismatch (data corruption).
   TSC_STATUS_magic_mismatch,
@@ -251,7 +255,7 @@ enum tsc_status {
   TSC_STATUS_s3c_ws_disconnect,
   /// Timed out waiting for server response.
   TSC_STATUS_s3c_ws_timeout,
-  /// SHA-1 hashing error.
+  /// SHA-1 hashing failure.
   TSC_STATUS_sha,
   /// Failed to download a chunk from SteamPipe.
   TSC_STATUS_sp_chunk,
@@ -287,13 +291,13 @@ enum tsc_status {
   TSC_STATUS_vc_deserialize,
   /// Verification cache does not bind to the provided manifest.
   TSC_STATUS_vc_manifest_mismatch,
-  /// VDF parsing error.
+  /// VDF parsing failure.
   TSC_STATUS_vdf_parse,
   /// Failed to start a worker thread.
   TSC_STATUS_wt_start,
-  /// Zip extraction error.
+  /// Zip extraction failure.
   TSC_STATUS_zip,
-  /// Zstandard decompression error.
+  /// Zstandard decompression failure.
   TSC_STATUS_zstd,
   /// There are no available tek-s3 servers.
   TSC_STATUS_s3c_no_srv,

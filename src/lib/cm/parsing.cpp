@@ -16,7 +16,6 @@
 #include "tek-steamclient/cm.h"
 
 #include "common/mkres.hpp"
-#include "utils.h"
 
 #include <algorithm>
 #include <charconv>
@@ -24,6 +23,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <openssl/evp.h>
 #include <simdjson.h>
 #include <span>
 #include <string>
@@ -148,18 +148,36 @@ tsc_cm_srv_list tsci_cm_parse_srv_list(const void *buf, size_t size,
 
 bool tsc_cm_parse_auth_token(const char *token, tsc_cm_auth_token_info *info) {
   std::string_view view{token};
-  // The token should contain 3 Base64 strings separated by a dot, we need the
+  // The token should contain 3 base64 strings separated by a dot, we need the
   //    second one
   if (std::ranges::count(view, '.') != 2) {
     return false;
   }
   view = view.substr(view.find('.') + 1);
-  view = view.substr(0, view.find('.'));
-  std::string str;
-  str.resize_and_overwrite(view.length(), [&view](auto buf, auto size) {
-    return tsci_u_base64_decode(view.data(), size,
-                                reinterpret_cast<unsigned char *>(buf));
-  });
+  std::string str{view.substr(0, view.find('.'))};
+  // Those base64 strings are not padded
+  int num_padding{};
+  switch (str.length() % 4) {
+  case 1:
+    str.resize(str.length() - 1);
+    break;
+  case 2:
+    str += std::string_view{"=="};
+    num_padding = 2;
+    break;
+  case 3:
+    str += '=';
+    num_padding = 1;
+    break;
+  }
+  int res{EVP_DecodeBlock(reinterpret_cast<unsigned char *>(str.data()),
+                          reinterpret_cast<const unsigned char *>(str.data()),
+                          str.length()) -
+          num_padding};
+  if (res <= 0) {
+    return false;
+  }
+  str.resize(res);
   ondemand::parser parser;
   ondemand::document doc;
   if (parser.iterate(str).get(doc)) {
