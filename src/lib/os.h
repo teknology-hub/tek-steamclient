@@ -286,6 +286,35 @@ struct tsci_os_version {
 
 //===-- Functions ---------------------------------------------------------===//
 
+#ifndef __cplusplus
+/// Create a @ref tsc_res instance for specified libcurl-easy error.
+///
+/// @param status
+///    Status code that will be contained in the outher result structure.
+/// @param code
+///    libcurl-easy error code.
+/// @param curl
+///    Optional curl easy handle that may be used to provide HTTP status code
+///    and URL.
+static inline tsc_res tsc_mkres_os(tsc_status status, tsc_os_errc errc,
+                                      tsc_io_type io_type, const tsc_os_char *_Nullable path) {
+  auto const path_size = path ? (TSCI_OS_STRLEN(path) + 1) * sizeof *path : 0;
+  tsc_res *const inner = malloc(sizeof *inner + path_size);
+  if (inner) {
+    auto const path_buf = path_size ? (tsc_os_char *)&inner[1] : nullptr;
+    if (path_buf) {
+      memcpy(path_buf, path, path_size);
+    }
+    *inner = (tsc_res){.os = {.type = TSC_RES_TYPE_os,
+                                  .errc = errc,
+                                  .io_type = io_type,
+                                  .path = path_buf}};
+  }
+  return (tsc_res){.status = {.type = TSC_RES_TYPE_status, .status = status},
+                   .inner = inner};
+}
+#endif
+
 /// Create a @ref tsc_res out of a @ref tsc_status and a
 ///    @ref tsc_os_errc.
 ///

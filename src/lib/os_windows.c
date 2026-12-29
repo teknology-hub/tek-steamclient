@@ -14,7 +14,7 @@
 //===----------------------------------------------------------------------===//
 #include "os.h"
 
-#include "common/error.h"
+#include "common/mkres.h"
 #include "config.h"               // IWYU pragma: keep
 #include "tek-steamclient/base.h" // IWYU pragma: keep
 #include "tek-steamclient/content.h"
@@ -316,7 +316,7 @@ tscp_os_del_dir([[clang::use_handle("os")]] HANDLE parent_dir_handle,
         if (!child_buf) {
           child_buf = malloc(0x1000);
           if (!child_buf) {
-            res = tsc_mkres_sub(errc, TSC_STATUS_mem_alloc);
+            res = tsc_mkres_status(TSC_STATUS_mem_alloc);
             break;
           }
         }
@@ -582,7 +582,7 @@ tsc_res tsci_os_dir_delete_at_rec(tsc_os_handle parent_dir_handle,
                                   const tsc_os_char *name, tsc_status errc) {
   auto const buf = malloc(0x1000);
   if (!buf) {
-    return tsc_mkres_sub(errc, TSC_STATUS_mem_alloc);
+    return tsc_mkres_status(TSC_STATUS_mem_alloc);
   }
   const USHORT name_size = wcslen(name) * sizeof *name;
   auto const res = tscp_os_del_dir(parent_dir_handle,

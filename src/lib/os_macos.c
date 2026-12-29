@@ -15,7 +15,7 @@
 //===----------------------------------------------------------------------===//
 #include "os.h"
 
-#include "common/error.h"
+#include "common/mkres.h"
 #include "tek-steamclient/content.h"
 #include "tek-steamclient/os.h"
 #include "tek-steamclient/res.h"

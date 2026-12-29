@@ -14,11 +14,11 @@
 //===----------------------------------------------------------------------===//
 #include "tek-steamclient/res.h"
 
+#include "cm/ws_close_code.h"
 #include "config.h" // IWYU pragma: keep
 #include "os.h"
 #include "tek-steamclient/base.h" // IWYU pragma: keep
 #include "tek-steamclient/cm.h"
-#include "ws_close_code.h"
 
 #include <curl/curl.h>
 #include <sqlite3.h>
@@ -53,6 +53,10 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
   switch (errc) {
   case TSC_STATUS_ok:
     return tsc_gettext("Operation completed successfully");
+  case TSC_STATUS_cm_alr_connected:
+    return tsc_gettext("CM client is already connected to a server");
+  case TSC_STATUS_cm_alr_logged_on:
+    return tsc_gettext("CM client is already logged onto an account");
   case TSC_STATUS_aes_decryption:
     return tsc_gettext("AES decryption error");
   case TSC_STATUS_aio_init:
@@ -86,6 +90,8 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext("Worker thread error");
   case TSC_STATUS_cache_db_open:
     return tsc_gettext("Failed to open cache database file");
+  case TSC_STATUS_cache_db_pragma:
+    return tsc_gettext("Failed to set a cache database pragma");
   case TSC_STATUS_cache_db_tbl_create:
     return tsc_gettext("Failed to create a cache database table");
   case TSC_STATUS_cache_db_tbl_drop:
@@ -111,6 +117,8 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
   case TSC_STATUS_cm_another_auth:
     return tsc_gettext(
         "There is another incomplete authentication session on the client");
+  case TSC_STATUS_cm_another_logon:
+    return tsc_gettext("There is another outstanding logon request on this client instance");
   case TSC_STATUS_cm_auth:
     return tsc_gettext("Steam CM authenticaiton session failed");
   case TSC_STATUS_cm_changes:
@@ -134,6 +142,8 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext("Missing PICS access token");
   case TSC_STATUS_cm_mrc:
     return tsc_gettext("Failed to get manifest request code");
+  case TSC_STATUS_cm_no_auth:
+    return tsc_gettext("There is no active auth session on the client");
   case TSC_STATUS_cm_not_connected:
     return tsc_gettext("Not connected to a server");
   case TSC_STATUS_cm_not_signed_in:
@@ -160,13 +170,13 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
   case TSC_STATUS_cm_timeout:
     return tsc_gettext("Timed out waiting for server response");
   case TSC_STATUS_cm_token_expired:
-    return tsc_gettext("The authentication token has expired");
+    return tsc_gettext("The authorization token has expired");
   case TSC_STATUS_cm_token_invalid:
-    return tsc_gettext("Invalid authentication token");
+    return tsc_gettext("Invalid authorization token");
   case TSC_STATUS_cm_token_not_renewable:
     return tsc_gettext("The token is not renewable");
   case TSC_STATUS_cm_token_renew:
-    return tsc_gettext("Failed to renew Steam authentication token");
+    return tsc_gettext("Failed to renew Steam authorization token");
   case TSC_STATUS_cm_unknown_product:
     return tsc_gettext("Unknown app/package ID");
   case TSC_STATUS_cm_ws_details:
@@ -178,8 +188,14 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
   case TSC_STATUS_curle_init:
     // L18N: "curl easy/multi/URL" are API names that should not be translated
     return tsc_gettext("Failed to initialize curl easy handle");
+  case TSC_STATUS_curlm_add_handle:
+    return tsc_gettext("curl_multi_add_handle() failed");
   case TSC_STATUS_curlm_init:
     return tsc_gettext("Failed to initialize curl multi handle");
+  case TSC_STATUS_curlm_perform:
+    return tsc_gettext("curl_multi_perform() failed");
+  case TSC_STATUS_curlm_poll:
+    return tsc_gettext("curl_multi_poll() failed");
   case TSC_STATUS_curl_global_init:
     return tsc_gettext("Failed to initialize libcurl global state");
   case TSC_STATUS_curl_url:
@@ -196,6 +212,8 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext("Depot decryption key not found in the cache");
   case TSC_STATUS_gzip:
     return tsc_gettext("GZip decompression failure");
+  case TSC_STATUS_http_dw:
+    return tsc_gettext("HTTP download failed");
   case TSC_STATUS_invalid_data:
     return tsc_gettext("Encountered invalid data");
   case TSC_STATUS_invalid_url:
@@ -218,6 +236,8 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext("Protobuf deserialization failure");
   case TSC_STATUS_protobuf_serialize:
     return tsc_gettext("Protobuf serialization failure");
+  case TSC_STATUS_pthread_mutex:
+    return tsc_gettext("Failed to initialize a mutex");
   case TSC_STATUS_patch_manifests_mismatch:
     return tsc_gettext(
         "Provided manifests do not match the ones expected by the patch");
@@ -262,8 +282,16 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext("Failed to initialize a libuv async handle");
   case TSC_STATUS_uv_loop_init:
     return tsc_gettext("Failed to initialize a libuv loop handle");
+  case TSC_STATUS_uv_poll_init_socket:
+    return tsc_gettext("Failed to initialize a libuv poll handle");
+  case TSC_STATUS_uv_poll_start:
+    return tsc_gettext("Failed to start socket polling");
   case TSC_STATUS_uv_thread_create:
     return tsc_gettext("Failed to create a thread for libuv event loop");
+  case TSC_STATUS_uv_timer_init:
+    return tsc_gettext("Failed to initialize a libuv timer handle");
+  case TSC_STATUS_uv_timer_start:
+    return tsc_gettext("Failed to start a libuv timer handle");
   case TSC_STATUS_vc_deserialize:
     return tsc_gettext("Verification cache deserialization error");
   case TSC_STATUS_vc_manifest_mismatch:
@@ -292,272 +320,272 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
   } // switch (errc)
 }
 
-/// Get the message for specified @ref tek_sc_cm_eresult value.
+/// Get the message for specified @ref tsc_cm_eresult value.
 ///
 /// @param eresult
 ///    EResult code to get the message for.
 /// @return Human-readable message for @p eresult, as a statically allocated
 ///    null-terminated UTF-8 string.
 [[gnu::returns_nonnull]]
-static inline const char *tscp_msg_eresult(tek_sc_cm_eresult eresult) {
+static inline const char *tscp_msg_eresult(tsc_cm_eresult eresult) {
   switch (eresult) {
-  case TEK_SC_CM_ERESULT_invalid:
+  case TSC_CM_ERESULT_invalid:
     return tsc_gettext("Invalid EResult value");
-  case TEK_SC_CM_ERESULT_ok:
+  case TSC_CM_ERESULT_ok:
     return tsc_gettext("OK");
-  case TEK_SC_CM_ERESULT_fail:
+  case TSC_CM_ERESULT_fail:
     return tsc_gettext("Failure");
-  case TEK_SC_CM_ERESULT_no_connection:
+  case TSC_CM_ERESULT_no_connection:
     return tsc_gettext("No connection");
-  case TEK_SC_CM_ERESULT_invalid_password:
+  case TSC_CM_ERESULT_invalid_password:
     return tsc_gettext("Invalid password");
-  case TEK_SC_CM_ERESULT_logged_in_elsewhere:
+  case TSC_CM_ERESULT_logged_in_elsewhere:
     return tsc_gettext("Already logged in elsewhere");
-  case TEK_SC_CM_ERESULT_invalid_protocol_ver:
+  case TSC_CM_ERESULT_invalid_protocol_ver:
     return tsc_gettext("Invalid protocol version");
-  case TEK_SC_CM_ERESULT_invalid_param:
+  case TSC_CM_ERESULT_invalid_param:
     return tsc_gettext("Invalid parameter");
-  case TEK_SC_CM_ERESULT_file_not_found:
+  case TSC_CM_ERESULT_file_not_found:
     return tsc_gettext("File not found");
-  case TEK_SC_CM_ERESULT_busy:
+  case TSC_CM_ERESULT_busy:
     return tsc_gettext("Busy");
-  case TEK_SC_CM_ERESULT_invalid_state:
+  case TSC_CM_ERESULT_invalid_state:
     return tsc_gettext("Invalid state");
-  case TEK_SC_CM_ERESULT_invalid_name:
+  case TSC_CM_ERESULT_invalid_name:
     return tsc_gettext("Invalid name");
-  case TEK_SC_CM_ERESULT_invalid_email:
+  case TSC_CM_ERESULT_invalid_email:
     return tsc_gettext("Invalid email address");
-  case TEK_SC_CM_ERESULT_duplicate_name:
+  case TSC_CM_ERESULT_duplicate_name:
     return tsc_gettext("Duplicate name");
-  case TEK_SC_CM_ERESULT_access_denied:
+  case TSC_CM_ERESULT_access_denied:
     return tsc_gettext("Access denied");
-  case TEK_SC_CM_ERESULT_timeout:
+  case TSC_CM_ERESULT_timeout:
     return tsc_gettext("Timeout");
-  case TEK_SC_CM_ERESULT_banned:
+  case TSC_CM_ERESULT_banned:
     return tsc_gettext("Banned");
-  case TEK_SC_CM_ERESULT_account_not_found:
+  case TSC_CM_ERESULT_account_not_found:
     return tsc_gettext("Account not found");
-  case TEK_SC_CM_ERESULT_invalid_steam_id:
+  case TSC_CM_ERESULT_invalid_steam_id:
     return tsc_gettext("Invalid Steam ID");
-  case TEK_SC_CM_ERESULT_service_unavailable:
+  case TSC_CM_ERESULT_service_unavailable:
     return tsc_gettext("Service unavailable");
-  case TEK_SC_CM_ERESULT_not_logged_on:
+  case TSC_CM_ERESULT_not_logged_on:
     return tsc_gettext("Not logged on");
-  case TEK_SC_CM_ERESULT_pending:
+  case TSC_CM_ERESULT_pending:
     return tsc_gettext("Pending");
-  case TEK_SC_CM_ERESULT_encryption_failure:
+  case TSC_CM_ERESULT_encryption_failure:
     return tsc_gettext("Encryption failure");
-  case TEK_SC_CM_ERESULT_insufficient_privilege:
+  case TSC_CM_ERESULT_insufficient_privilege:
     return tsc_gettext("Insufficient privilege");
-  case TEK_SC_CM_ERESULT_limit_exceeded:
+  case TSC_CM_ERESULT_limit_exceeded:
     return tsc_gettext("Limit exceeded");
-  case TEK_SC_CM_ERESULT_revoked:
+  case TSC_CM_ERESULT_revoked:
     return tsc_gettext("Revoked");
-  case TEK_SC_CM_ERESULT_expired:
+  case TSC_CM_ERESULT_expired:
     return tsc_gettext("Expired");
-  case TEK_SC_CM_ERESULT_already_redeemed:
+  case TSC_CM_ERESULT_already_redeemed:
     return tsc_gettext("Already redeemed");
-  case TEK_SC_CM_ERESULT_duplicate_request:
+  case TSC_CM_ERESULT_duplicate_request:
     return tsc_gettext("Duplicate request");
-  case TEK_SC_CM_ERESULT_already_owned:
+  case TSC_CM_ERESULT_already_owned:
     return tsc_gettext("Already owned");
-  case TEK_SC_CM_ERESULT_ip_not_found:
+  case TSC_CM_ERESULT_ip_not_found:
     return tsc_gettext("IP not found");
-  case TEK_SC_CM_ERESULT_persist_failed:
+  case TSC_CM_ERESULT_persist_failed:
     return tsc_gettext("Persist failed");
-  case TEK_SC_CM_ERESULT_locking_failed:
+  case TSC_CM_ERESULT_locking_failed:
     return tsc_gettext("Locking failed");
-  case TEK_SC_CM_ERESULT_logon_session_replaced:
+  case TSC_CM_ERESULT_logon_session_replaced:
     return tsc_gettext("Logon session replaced");
-  case TEK_SC_CM_ERESULT_connect_failed:
+  case TSC_CM_ERESULT_connect_failed:
     return tsc_gettext("Connect failed");
-  case TEK_SC_CM_ERESULT_handshake_failed:
+  case TSC_CM_ERESULT_handshake_failed:
     return tsc_gettext("Handshake failed");
-  case TEK_SC_CM_ERESULT_io_failure:
+  case TSC_CM_ERESULT_io_failure:
     return tsc_gettext("I/O failure");
-  case TEK_SC_CM_ERESULT_remote_disconnect:
+  case TSC_CM_ERESULT_remote_disconnect:
     return tsc_gettext("Remote disconnect");
-  case TEK_SC_CM_ERESULT_shopping_cart_not_found:
+  case TSC_CM_ERESULT_shopping_cart_not_found:
     return tsc_gettext("Shopping cart not found");
-  case TEK_SC_CM_ERESULT_blocked:
+  case TSC_CM_ERESULT_blocked:
     return tsc_gettext("Blocked");
-  case TEK_SC_CM_ERESULT_ignored:
+  case TSC_CM_ERESULT_ignored:
     return tsc_gettext("Ignored");
-  case TEK_SC_CM_ERESULT_no_match:
+  case TSC_CM_ERESULT_no_match:
     return tsc_gettext("No match");
-  case TEK_SC_CM_ERESULT_account_disabled:
+  case TSC_CM_ERESULT_account_disabled:
     return tsc_gettext("Account disabled");
-  case TEK_SC_CM_ERESULT_service_read_only:
+  case TSC_CM_ERESULT_service_read_only:
     return tsc_gettext("Service read-only");
-  case TEK_SC_CM_ERESULT_account_not_featured:
+  case TSC_CM_ERESULT_account_not_featured:
     return tsc_gettext("Account not featured");
-  case TEK_SC_CM_ERESULT_administrator_ok:
+  case TSC_CM_ERESULT_administrator_ok:
     return tsc_gettext("Administrator OK");
-  case TEK_SC_CM_ERESULT_content_version:
+  case TSC_CM_ERESULT_content_version:
     return tsc_gettext("Content version");
-  case TEK_SC_CM_ERESULT_try_another_cm:
+  case TSC_CM_ERESULT_try_another_cm:
     return tsc_gettext("Try another Steam CM server");
-  case TEK_SC_CM_ERESULT_password_required_to_kick_session:
+  case TSC_CM_ERESULT_password_required_to_kick_session:
     return tsc_gettext("Password required to kick session");
-  case TEK_SC_CM_ERESULT_already_logged_in_elsewhere:
+  case TSC_CM_ERESULT_already_logged_in_elsewhere:
     return tsc_gettext("Already logged in elsewhere");
-  case TEK_SC_CM_ERESULT_suspended:
+  case TSC_CM_ERESULT_suspended:
     return tsc_gettext("Suspended");
-  case TEK_SC_CM_ERESULT_cancelled:
+  case TSC_CM_ERESULT_cancelled:
     return tsc_gettext("Cancelled");
-  case TEK_SC_CM_ERESULT_data_corruption:
+  case TSC_CM_ERESULT_data_corruption:
     return tsc_gettext("Data corruption");
-  case TEK_SC_CM_ERESULT_disk_full:
+  case TSC_CM_ERESULT_disk_full:
     return tsc_gettext("Disk full");
-  case TEK_SC_CM_ERESULT_remote_call_failed:
+  case TSC_CM_ERESULT_remote_call_failed:
     return tsc_gettext("Remote call failed");
-  case TEK_SC_CM_ERESULT_password_unset:
+  case TSC_CM_ERESULT_password_unset:
     return tsc_gettext("Password unset");
-  case TEK_SC_CM_ERESULT_external_account_unlinked:
+  case TSC_CM_ERESULT_external_account_unlinked:
     return tsc_gettext("External account unlinked");
-  case TEK_SC_CM_ERESULT_psn_ticket_invalid:
+  case TSC_CM_ERESULT_psn_ticket_invalid:
     return tsc_gettext("PSN ticket invalid");
-  case TEK_SC_CM_ERESULT_external_account_already_linked:
+  case TSC_CM_ERESULT_external_account_already_linked:
     return tsc_gettext("External account already linked");
-  case TEK_SC_CM_ERESULT_remote_file_conflict:
+  case TSC_CM_ERESULT_remote_file_conflict:
     return tsc_gettext("Remote file conflict");
-  case TEK_SC_CM_ERESULT_illegal_password:
+  case TSC_CM_ERESULT_illegal_password:
     return tsc_gettext("Illegal password");
-  case TEK_SC_CM_ERESULT_same_as_previous_value:
+  case TSC_CM_ERESULT_same_as_previous_value:
     return tsc_gettext("Same as previous value");
-  case TEK_SC_CM_ERESULT_account_logon_denied:
+  case TSC_CM_ERESULT_account_logon_denied:
     return tsc_gettext("Account logon denied");
-  case TEK_SC_CM_ERESULT_cannot_use_old_password:
+  case TSC_CM_ERESULT_cannot_use_old_password:
     return tsc_gettext("Cannot use old password");
-  case TEK_SC_CM_ERESULT_invalid_login_auth_code:
+  case TSC_CM_ERESULT_invalid_login_auth_code:
     return tsc_gettext("Invalid login auth code");
-  case TEK_SC_CM_ERESULT_account_logon_denied_no_mail:
+  case TSC_CM_ERESULT_account_logon_denied_no_mail:
     return tsc_gettext("Account logon denied, no mail");
-  case TEK_SC_CM_ERESULT_hardware_not_capable_of_ipt:
+  case TSC_CM_ERESULT_hardware_not_capable_of_ipt:
     return tsc_gettext("Hardware not capable of IPT");
-  case TEK_SC_CM_ERESULT_ipt_init_error:
+  case TSC_CM_ERESULT_ipt_init_error:
     return tsc_gettext("IPT initialization error");
-  case TEK_SC_CM_ERESULT_parental_control_restricted:
+  case TSC_CM_ERESULT_parental_control_restricted:
     return tsc_gettext("Parental control restricted");
-  case TEK_SC_CM_ERESULT_facebook_query_error:
+  case TSC_CM_ERESULT_facebook_query_error:
     return tsc_gettext("Facebook query error");
-  case TEK_SC_CM_ERESULT_expired_login_auth_code:
+  case TSC_CM_ERESULT_expired_login_auth_code:
     return tsc_gettext("Expired login auth code");
-  case TEK_SC_CM_ERESULT_ip_login_restriction_failed:
+  case TSC_CM_ERESULT_ip_login_restriction_failed:
     return tsc_gettext("IP login restriction failed");
-  case TEK_SC_CM_ERESULT_account_locked_down:
+  case TSC_CM_ERESULT_account_locked_down:
     return tsc_gettext("Account locked down");
-  case TEK_SC_CM_ERESULT_account_logon_denied_verified_email_required:
+  case TSC_CM_ERESULT_account_logon_denied_verified_email_required:
     return tsc_gettext("Account logon denied, verified email required");
-  case TEK_SC_CM_ERESULT_no_matching_url:
+  case TSC_CM_ERESULT_no_matching_url:
     return tsc_gettext("No matching URL");
-  case TEK_SC_CM_ERESULT_bad_response:
+  case TSC_CM_ERESULT_bad_response:
     return tsc_gettext("Bad response");
-  case TEK_SC_CM_ERESULT_require_password_reentry:
+  case TSC_CM_ERESULT_require_password_reentry:
     return tsc_gettext("Require password reentry");
-  case TEK_SC_CM_ERESULT_value_out_of_range:
+  case TSC_CM_ERESULT_value_out_of_range:
     return tsc_gettext("Value out of range");
-  case TEK_SC_CM_ERESULT_unexpected_error:
+  case TSC_CM_ERESULT_unexpected_error:
     return tsc_gettext("Unexpected error");
-  case TEK_SC_CM_ERESULT_disabled:
+  case TSC_CM_ERESULT_disabled:
     return tsc_gettext("Disabled");
-  case TEK_SC_CM_ERESULT_invalid_ceg_submission:
+  case TSC_CM_ERESULT_invalid_ceg_submission:
     return tsc_gettext("Invalid CEG submission");
-  case TEK_SC_CM_ERESULT_restricted_device:
+  case TSC_CM_ERESULT_restricted_device:
     return tsc_gettext("Restricted device");
-  case TEK_SC_CM_ERESULT_region_locked:
+  case TSC_CM_ERESULT_region_locked:
     return tsc_gettext("Region locked");
-  case TEK_SC_CM_ERESULT_rate_limit_exceeded:
+  case TSC_CM_ERESULT_rate_limit_exceeded:
     return tsc_gettext("Rate limit exceeded");
-  case TEK_SC_CM_ERESULT_account_login_denied_need_two_factor:
+  case TSC_CM_ERESULT_account_login_denied_need_two_factor:
     return tsc_gettext("Account login denied, need two-factor authentication");
-  case TEK_SC_CM_ERESULT_item_deleted:
+  case TSC_CM_ERESULT_item_deleted:
     return tsc_gettext("Item deleted");
-  case TEK_SC_CM_ERESULT_account_login_denied_throttle:
+  case TSC_CM_ERESULT_account_login_denied_throttle:
     return tsc_gettext("Account login denied, throttle");
-  case TEK_SC_CM_ERESULT_two_factor_code_mismatch:
+  case TSC_CM_ERESULT_two_factor_code_mismatch:
     return tsc_gettext("Two-factor code mismatch");
-  case TEK_SC_CM_ERESULT_two_factor_activation_code_mismatch:
+  case TSC_CM_ERESULT_two_factor_activation_code_mismatch:
     return tsc_gettext("Two-factor activation code mismatch");
-  case TEK_SC_CM_ERESULT_account_associated_to_multiple_partners:
+  case TSC_CM_ERESULT_account_associated_to_multiple_partners:
     return tsc_gettext("Account associated to multiple partners");
-  case TEK_SC_CM_ERESULT_not_modified:
+  case TSC_CM_ERESULT_not_modified:
     return tsc_gettext("Not modified");
-  case TEK_SC_CM_ERESULT_no_mobile_device:
+  case TSC_CM_ERESULT_no_mobile_device:
     return tsc_gettext("No mobile device");
-  case TEK_SC_CM_ERESULT_time_not_synced:
+  case TSC_CM_ERESULT_time_not_synced:
     return tsc_gettext("Time not synced");
-  case TEK_SC_CM_ERESULT_sms_code_failed:
+  case TSC_CM_ERESULT_sms_code_failed:
     return tsc_gettext("SMS code failed");
-  case TEK_SC_CM_ERESULT_account_limit_exceeded:
+  case TSC_CM_ERESULT_account_limit_exceeded:
     return tsc_gettext("Account limit exceeded");
-  case TEK_SC_CM_ERESULT_account_activity_limit_exceeded:
+  case TSC_CM_ERESULT_account_activity_limit_exceeded:
     return tsc_gettext("Account activity limit exceeded");
-  case TEK_SC_CM_ERESULT_phone_activity_limit_exceeded:
+  case TSC_CM_ERESULT_phone_activity_limit_exceeded:
     return tsc_gettext("Phone activity limit exceeded");
-  case TEK_SC_CM_ERESULT_refund_to_wallet:
+  case TSC_CM_ERESULT_refund_to_wallet:
     return tsc_gettext("Refund to wallet");
-  case TEK_SC_CM_ERESULT_email_send_failure:
+  case TSC_CM_ERESULT_email_send_failure:
     return tsc_gettext("Email send failure");
-  case TEK_SC_CM_ERESULT_not_settled:
+  case TSC_CM_ERESULT_not_settled:
     return tsc_gettext("Not settled");
-  case TEK_SC_CM_ERESULT_need_captcha:
+  case TSC_CM_ERESULT_need_captcha:
     return tsc_gettext("Need CAPTCHA");
-  case TEK_SC_CM_ERESULT_gslt_denied:
+  case TSC_CM_ERESULT_gslt_denied:
     return tsc_gettext("GSLT denied");
-  case TEK_SC_CM_ERESULT_gs_owner_denied:
+  case TSC_CM_ERESULT_gs_owner_denied:
     return tsc_gettext("GS owner denied");
-  case TEK_SC_CM_ERESULT_invalid_item_type:
+  case TSC_CM_ERESULT_invalid_item_type:
     return tsc_gettext("Invalid item type");
-  case TEK_SC_CM_ERESULT_ip_banned:
+  case TSC_CM_ERESULT_ip_banned:
     return tsc_gettext("IP banned");
-  case TEK_SC_CM_ERESULT_gslt_expired:
+  case TSC_CM_ERESULT_gslt_expired:
     return tsc_gettext("GSLT expired");
-  case TEK_SC_CM_ERESULT_insufficient_funds:
+  case TSC_CM_ERESULT_insufficient_funds:
     return tsc_gettext("Insufficient funds");
-  case TEK_SC_CM_ERESULT_too_many_pending:
+  case TSC_CM_ERESULT_too_many_pending:
     return tsc_gettext("Too many pending");
-  case TEK_SC_CM_ERESULT_no_site_licenses_found:
+  case TSC_CM_ERESULT_no_site_licenses_found:
     return tsc_gettext("No site licenses found");
-  case TEK_SC_CM_ERESULT_wg_network_send_exceeded:
+  case TSC_CM_ERESULT_wg_network_send_exceeded:
     return tsc_gettext("WG network send exceeded");
-  case TEK_SC_CM_ERESULT_account_not_friends:
+  case TSC_CM_ERESULT_account_not_friends:
     return tsc_gettext("Account not friends");
-  case TEK_SC_CM_ERESULT_limited_user_account:
+  case TSC_CM_ERESULT_limited_user_account:
     return tsc_gettext("Limited user account");
-  case TEK_SC_CM_ERESULT_cant_remove_item:
+  case TSC_CM_ERESULT_cant_remove_item:
     return tsc_gettext("Can't remove item");
-  case TEK_SC_CM_ERESULT_account_deleted:
+  case TSC_CM_ERESULT_account_deleted:
     return tsc_gettext("Account deleted");
-  case TEK_SC_CM_ERESULT_existing_user_cancelled_license:
+  case TSC_CM_ERESULT_existing_user_cancelled_license:
     return tsc_gettext("Existing user cancelled license");
-  case TEK_SC_CM_ERESULT_community_cooldown:
+  case TSC_CM_ERESULT_community_cooldown:
     return tsc_gettext("Community cooldown");
-  case TEK_SC_CM_ERESULT_no_launcher_specified:
+  case TSC_CM_ERESULT_no_launcher_specified:
     return tsc_gettext("No launcher specified");
-  case TEK_SC_CM_ERESULT_must_agree_to_ssa:
+  case TSC_CM_ERESULT_must_agree_to_ssa:
     return tsc_gettext("Must agree to Steam Subscriber Agreement");
-  case TEK_SC_CM_ERESULT_launcher_migrated:
+  case TSC_CM_ERESULT_launcher_migrated:
     return tsc_gettext("Launcher migrated");
-  case TEK_SC_CM_ERESULT_steam_realm_mismatch:
+  case TSC_CM_ERESULT_steam_realm_mismatch:
     return tsc_gettext("Steam realm mismatch");
-  case TEK_SC_CM_ERESULT_invalid_signature:
+  case TSC_CM_ERESULT_invalid_signature:
     return tsc_gettext("Invalid signature");
-  case TEK_SC_CM_ERESULT_parse_failure:
+  case TSC_CM_ERESULT_parse_failure:
     return tsc_gettext("Parse failure");
-  case TEK_SC_CM_ERESULT_no_verified_phone:
+  case TSC_CM_ERESULT_no_verified_phone:
     return tsc_gettext("No verified phone");
-  case TEK_SC_CM_ERESULT_insufficient_battery:
+  case TSC_CM_ERESULT_insufficient_battery:
     return tsc_gettext("Insufficient battery");
-  case TEK_SC_CM_ERESULT_charger_required:
+  case TSC_CM_ERESULT_charger_required:
     return tsc_gettext("Charger required");
-  case TEK_SC_CM_ERESULT_cached_credential_invalid:
+  case TSC_CM_ERESULT_cached_credential_invalid:
     return tsc_gettext("Cached credential invalid");
-  case TEK_SC_CM_ERESULT_phone_number_is_voip:
+  case TSC_CM_ERESULT_phone_number_is_voip:
     return tsc_gettext("Phone number is VoIP");
-  case TEK_SC_CM_ERESULT_not_supported:
+  case TSC_CM_ERESULT_not_supported:
     return tsc_gettext("Not supported");
-  case TEK_SC_CM_ERESULT_family_size_limit_exceeded:
+  case TSC_CM_ERESULT_family_size_limit_exceeded:
     return tsc_gettext("Family size limit exceeded");
   default:
     return tsc_gettext("Unknown");

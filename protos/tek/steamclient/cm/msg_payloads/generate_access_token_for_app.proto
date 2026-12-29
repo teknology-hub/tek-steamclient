@@ -1,6 +1,6 @@
 //===-- generate_access_token_for_app.proto - request & response payloads -===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -13,7 +13,7 @@ package tek.steamclient.cm.msg_payloads;
 
 option optimize_for = LITE_RUNTIME;
 
-// Authentication token renewal types.
+// Authorization token renewal types.
 enum TokenRenewalType {
   TOKEN_RENEWAL_TYPE_NONE = 0;
   TOKEN_RENEWAL_TYPE_ALLOW = 1;
@@ -21,7 +21,7 @@ enum TokenRenewalType {
 
 // Request message payload for "Authentication.GenerateAccessTokenForApp#1".
 message GenerateAccessTokenForAppRequest {
-  // The authentication token to attempt to renew.
+  // The authorization token to attempt to renew.
   optional string token = 1;
   // Steam ID of the user that owns the token.
   optional fixed64 steam_id = 2;
@@ -31,6 +31,6 @@ message GenerateAccessTokenForAppRequest {
 
 // Response message payload for "Authentication.GenerateAccessTokenForApp#1".
 message GenerateAccessTokenForAppResponse {
-  // New authentication token.
+  // New authorization token.
   optional string token = 2;
 }

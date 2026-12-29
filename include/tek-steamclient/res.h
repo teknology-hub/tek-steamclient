@@ -53,6 +53,10 @@ typedef enum tsc_res_type tsc_res_type;
 enum tsc_status {
   /// Operation completed successfully.
   TSC_STATUS_ok,
+  /// CM client is already connected to a server.
+  TSC_STATUS_cm_alr_connected,
+  /// CM client is already logged onto an account.
+  TSC_STATUS_cm_alr_logged_on,
   /// The job has been paused.
   TSC_STATUS_paused,
   /// Item installation is already up to date.
@@ -90,6 +94,8 @@ enum tsc_status {
   TSC_STATUS_am_wt,
   /// Failed to open cache database file.
   TSC_STATUS_cache_db_open,
+  /// Failed to set a cache database pragma.
+  TSC_STATUS_cache_db_pragma,
   /// Failed to create a cache database table.
   TSC_STATUS_cache_db_tbl_create,
   /// Failed to drop cache database tables.
@@ -115,6 +121,8 @@ enum tsc_status {
   /// There is another incomplete Steam CM authentication session on the
   ///    client.
   TSC_STATUS_cm_another_auth,
+  /// There is another outstanding logon request on this client instance.
+  TSC_STATUS_cm_another_logon,
   /// Steam CM authentication session failed.
   TSC_STATUS_cm_auth,
   /// Failed to get PICS changes.
@@ -137,6 +145,8 @@ enum tsc_status {
   TSC_STATUS_cm_missing_token,
   /// Failed to get manifest request code.
   TSC_STATUS_cm_mrc,
+  /// There is no active auth session on the client.
+  TSC_STATUS_cm_no_auth,
   /// CM client is not connected to a server.
   TSC_STATUS_cm_not_connected,
   /// CM client is not signed into an account.
@@ -161,13 +171,13 @@ enum tsc_status {
   TSC_STATUS_cm_submit_code,
   /// Timed out waiting for response to a message.
   TSC_STATUS_cm_timeout,
-  /// Expired Steam authentication token.
+  /// Expired Steam authorization token.
   TSC_STATUS_cm_token_expired,
-  /// Invalid Steam authentication token.
+  /// Invalid Steam authorization token.
   TSC_STATUS_cm_token_invalid,
   /// The token is not renewable.
   TSC_STATUS_cm_token_not_renewable,
-  /// Failed to renew Steam authentication token.
+  /// Failed to renew Steam authorization token.
   TSC_STATUS_cm_token_renew,
   /// Unknown app/package ID.
   TSC_STATUS_cm_unknown_product,
@@ -179,8 +189,14 @@ enum tsc_status {
   TSC_STATUS_crc_mismatch,
   /// curl_easy_init() returned nullptr.
   TSC_STATUS_curle_init,
+  /// curl_multi_add_handle() failed.
+  TSC_STATUS_curlm_add_handle,
   /// curl_multi_init() returned nullptr.
   TSC_STATUS_curlm_init,
+  /// curl_multi_perform() failed.
+  TSC_STATUS_curlm_perform,
+  /// curl_multi_poll() failed.
+  TSC_STATUS_curlm_poll,
   /// curl_global_init() failed.
   TSC_STATUS_curl_global_init,
   /// curl_url() returned nullptr.
@@ -195,6 +211,8 @@ enum tsc_status {
   TSC_STATUS_depot_key_not_found,
   /// GZip decompression error.
   TSC_STATUS_gzip,
+  /// HTTP download failed.
+  TSC_STATUS_http_dw,
   /// Encountered invalid data.
   TSC_STATUS_invalid_data,
   /// Invalid URL was specified.
@@ -221,6 +239,8 @@ enum tsc_status {
   TSC_STATUS_protobuf_deserialize,
   /// Failed to serialize a Protobuf message.
   TSC_STATUS_protobuf_serialize,
+  /// Failed to initialize a mutex.
+  TSC_STATUS_pthread_mutex,
   /// Failed to fetch a tek-s3 server manifest.
   TSC_STATUS_s3c_manifest,
   /// Failed to get manifest request code from a tek-s3 server.
@@ -253,8 +273,16 @@ enum tsc_status {
   TSC_STATUS_uv_async_init,
   /// uv_loop_init() failed.
   TSC_STATUS_uv_loop_init,
+  /// uv_poll_init_socket() failed.
+  TSC_STATUS_uv_poll_init_socket,
+  /// uv_poll_start() failed.
+  TSC_STATUS_uv_poll_start,
   /// uv_thread_create() failed.
   TSC_STATUS_uv_thread_create,
+  /// uv_timer_init() failed.
+  TSC_STATUS_uv_timer_init,
+  /// uv_timer_start() failed.
+  TSC_STATUS_uv_timer_start,
   /// Failed to deserialize verification cache.
   TSC_STATUS_vc_deserialize,
   /// Verification cache does not bind to the provided manifest.

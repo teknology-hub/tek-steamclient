@@ -17,13 +17,15 @@ option optimize_for = LITE_RUNTIME;
 message LogonRequest {
   // Steam CM protocol version.
   optional uint32 protocol_version = 1;
+  // Client desired cell ID.
+  optional uint32 cell_id = 3;
   // Client language name.
   optional string client_language = 6;
   // Client OS type.
   optional int32 client_os_type = 7;
   // If not set, the token may be invalidated on logoff.
   optional bool should_remember_password = 8;
-  // Account authentication token.
+  // Account authorization token.
   optional string access_token = 108;
 }
 
@@ -33,4 +35,6 @@ message LogonResponse {
   optional int32 eresult = 1;
   // Heartbeat message interval, in seconds.
   optional int32 heartbeat_seconds = 3;
+  // Client's cell ID determined by the server.
+  optional uint32 cell_id = 7;
 }

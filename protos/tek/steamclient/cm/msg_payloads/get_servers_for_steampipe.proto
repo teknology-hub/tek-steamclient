@@ -1,6 +1,6 @@
 //===-- get_servers_for_steampipe.proto - request & response payloads -----===//
 //
-// Copyright (c) 2025 Nuclearist <nuclearist@teknology-hub.com>
+// Copyright (c) 2025-2026 Nuclearist <nuclearist@teknology-hub.com>
 // Part of tek-steamclient, under the GNU General Public License v3.0 or later
 // See https://github.com/teknology-hub/tek-steamclient/blob/main/COPYING for
 //    license information.
@@ -13,21 +13,50 @@ package tek.steamclient.cm.msg_payloads;
 
 option optimize_for = LITE_RUNTIME;
 
+// Client connected SteamPipe server entry.
+message ConnectedSteamPipeServer {
+  // Type of the server.
+  optional string type = 1;
+  // Steam's internal source ID of the server.
+  optional int32 source_id = 2;
+  // Server hostname.
+  optional string hostname = 3;
+}
+
 // Request message payload for
 //    "ContentServerDirectory.GetServersForSteamPipe#1".
-message GetServersForSteamPipeRequest {}
+message GetServersForSteamPipeRequest {
+  // ID of the cell to get servers for. May have no effect on some networks.
+  optional uint32 cell_id = 1;
+  // List of servers currently used by the user.
+  repeated tek.steamclient.cm.msg_payloads.ConnectedSteamPipeServer current_connections = 6;
+}
 
 // SteamPipe server entry.
 message SteamPipeServer {
-  // Type of the server. May be one of "CDN", "SteamCache", "OpenCache". There
-  //    may be other values that occur too rare for me to ever see them.
-  //    "OpenCache" is known to not provide depot content.
+  // Type of the server. In practice, it's one of "CDN", "SteamCache",
+  //    "OpenCache", with "OpenCache" being deliberately ignored by
+  //    tek-steamclient.
   optional string type = 1;
+  // Steam's internal source ID of the server.
+  optional uint32 source_id = 2;
+  // Server's weighted load, affected by server's own load and distance to it
+  //    from the client. Smaller value means more preferable.
+  optional float weighted_load = 5;
   // Server hostname.
   optional string vhost = 9;
+  // Value indicating whether the server is a proxy rather than origin.
+  //    tek-steamclient deliberately ignores proxies for now.
+  optional bool use_as_proxy = 10;
   // Server HTTPS support status. Can be "unavailable", "optional" or
   //    "mandatory".
   optional string https_support = 12;
+  // Whitelist of apps that the server can serve content for. Such restricted
+  //    servers rarely if ever appear in live responses, so tek-steamclient
+  //    chooses to ignore them.
+  repeated uint32 allowed_app_ids = 13;
+  // Priority class that the server belongs to.
+  optional uint32 priority_class = 15;
 }
 
 // Response message payload for
@@ -35,4 +64,7 @@ message SteamPipeServer {
 message GetServersForSteamPipeResponse {
   // List of returned server entries.
   repeated tek.steamclient.cm.msg_payloads.SteamPipeServer servers = 1;
+  // Value indicating whether there've been no changes from the list supplied
+  //    on request.
+  optional bool no_change = 2;
 }

@@ -18,198 +18,212 @@
 #include "base.h"
 #include "res.h" // IWYU pragma: keep
 
+#include <stddef.h>
 #include <stdint.h>
 #include <time.h>
 
 //===-- Types -------------------------------------------------------------===//
 
+//===--- Common types -----------------------------------------------------===//
+
 /// Opaque CM client instance type.
 /// This instance holds WebSocket connection to a CM server and keeps track of
 ///    outgoing and incoming messages.
-typedef struct tek_sc_cm_client tek_sc_cm_client;
+typedef struct tsc_cm_client tsc_cm_client;
+
+/// CM server entry.
+typedef struct tsc_cm_srv_ent tsc_cm_srv_ent;
+/// @copydoc tsc_cm_srv_ent
+struct tsc_cm_srv_ent {
+  /// Hostname of the server, as a null-terminated UTF-8 string. Stored in the
+  ///    same buffer as the structure.
+  const char *_Nonnull hostname;
+  /// TCP port number that the server listens for WebSocket connections at.
+  uint16_t port;
+  /// Server's weighted load, affected by server's own load and distance to it
+  ///    from the client. Smaller value means more preferable.
+  float wtd_load;
+};
+
+/// CM server list result.
+typedef struct tsc_cm_srv_list tsc_cm_srv_list;
+/// @copydoc tsc_cm_srv_list
+struct tsc_cm_srv_list {
+  /// Pointer to the array of CM server entries. Must be freed with `free` after
+  ///    use.
+  tsc_cm_srv_ent *_Nullable srvs;
+  /// Number of elements provided in @ref srvs.
+  size_t num_srvs;
+};
 
 /// Steam's EResult enumeration returned by some CM functions.
-enum tek_sc_cm_eresult {
-  TEK_SC_CM_ERESULT_invalid,
-  TEK_SC_CM_ERESULT_ok,
-  TEK_SC_CM_ERESULT_fail,
-  TEK_SC_CM_ERESULT_no_connection,
-  TEK_SC_CM_ERESULT_invalid_password = 5,
-  TEK_SC_CM_ERESULT_logged_in_elsewhere,
-  TEK_SC_CM_ERESULT_invalid_protocol_ver,
-  TEK_SC_CM_ERESULT_invalid_param,
-  TEK_SC_CM_ERESULT_file_not_found,
-  TEK_SC_CM_ERESULT_busy,
-  TEK_SC_CM_ERESULT_invalid_state,
-  TEK_SC_CM_ERESULT_invalid_name,
-  TEK_SC_CM_ERESULT_invalid_email,
-  TEK_SC_CM_ERESULT_duplicate_name,
-  TEK_SC_CM_ERESULT_access_denied,
-  TEK_SC_CM_ERESULT_timeout,
-  TEK_SC_CM_ERESULT_banned,
-  TEK_SC_CM_ERESULT_account_not_found,
-  TEK_SC_CM_ERESULT_invalid_steam_id,
-  TEK_SC_CM_ERESULT_service_unavailable,
-  TEK_SC_CM_ERESULT_not_logged_on,
-  TEK_SC_CM_ERESULT_pending,
-  TEK_SC_CM_ERESULT_encryption_failure,
-  TEK_SC_CM_ERESULT_insufficient_privilege,
-  TEK_SC_CM_ERESULT_limit_exceeded,
-  TEK_SC_CM_ERESULT_revoked,
-  TEK_SC_CM_ERESULT_expired,
-  TEK_SC_CM_ERESULT_already_redeemed,
-  TEK_SC_CM_ERESULT_duplicate_request,
-  TEK_SC_CM_ERESULT_already_owned,
-  TEK_SC_CM_ERESULT_ip_not_found,
-  TEK_SC_CM_ERESULT_persist_failed,
-  TEK_SC_CM_ERESULT_locking_failed,
-  TEK_SC_CM_ERESULT_logon_session_replaced,
-  TEK_SC_CM_ERESULT_connect_failed,
-  TEK_SC_CM_ERESULT_handshake_failed,
-  TEK_SC_CM_ERESULT_io_failure,
-  TEK_SC_CM_ERESULT_remote_disconnect,
-  TEK_SC_CM_ERESULT_shopping_cart_not_found,
-  TEK_SC_CM_ERESULT_blocked,
-  TEK_SC_CM_ERESULT_ignored,
-  TEK_SC_CM_ERESULT_no_match,
-  TEK_SC_CM_ERESULT_account_disabled,
-  TEK_SC_CM_ERESULT_service_read_only,
-  TEK_SC_CM_ERESULT_account_not_featured,
-  TEK_SC_CM_ERESULT_administrator_ok,
-  TEK_SC_CM_ERESULT_content_version,
-  TEK_SC_CM_ERESULT_try_another_cm,
-  TEK_SC_CM_ERESULT_password_required_to_kick_session,
-  TEK_SC_CM_ERESULT_already_logged_in_elsewhere,
-  TEK_SC_CM_ERESULT_suspended,
-  TEK_SC_CM_ERESULT_cancelled,
-  TEK_SC_CM_ERESULT_data_corruption,
-  TEK_SC_CM_ERESULT_disk_full,
-  TEK_SC_CM_ERESULT_remote_call_failed,
-  TEK_SC_CM_ERESULT_password_unset,
-  TEK_SC_CM_ERESULT_external_account_unlinked,
-  TEK_SC_CM_ERESULT_psn_ticket_invalid,
-  TEK_SC_CM_ERESULT_external_account_already_linked,
-  TEK_SC_CM_ERESULT_remote_file_conflict,
-  TEK_SC_CM_ERESULT_illegal_password,
-  TEK_SC_CM_ERESULT_same_as_previous_value,
-  TEK_SC_CM_ERESULT_account_logon_denied,
-  TEK_SC_CM_ERESULT_cannot_use_old_password,
-  TEK_SC_CM_ERESULT_invalid_login_auth_code,
-  TEK_SC_CM_ERESULT_account_logon_denied_no_mail,
-  TEK_SC_CM_ERESULT_hardware_not_capable_of_ipt,
-  TEK_SC_CM_ERESULT_ipt_init_error,
-  TEK_SC_CM_ERESULT_parental_control_restricted,
-  TEK_SC_CM_ERESULT_facebook_query_error,
-  TEK_SC_CM_ERESULT_expired_login_auth_code,
-  TEK_SC_CM_ERESULT_ip_login_restriction_failed,
-  TEK_SC_CM_ERESULT_account_locked_down,
-  TEK_SC_CM_ERESULT_account_logon_denied_verified_email_required,
-  TEK_SC_CM_ERESULT_no_matching_url,
-  TEK_SC_CM_ERESULT_bad_response,
-  TEK_SC_CM_ERESULT_require_password_reentry,
-  TEK_SC_CM_ERESULT_value_out_of_range,
-  TEK_SC_CM_ERESULT_unexpected_error,
-  TEK_SC_CM_ERESULT_disabled,
-  TEK_SC_CM_ERESULT_invalid_ceg_submission,
-  TEK_SC_CM_ERESULT_restricted_device,
-  TEK_SC_CM_ERESULT_region_locked,
-  TEK_SC_CM_ERESULT_rate_limit_exceeded,
-  TEK_SC_CM_ERESULT_account_login_denied_need_two_factor,
-  TEK_SC_CM_ERESULT_item_deleted,
-  TEK_SC_CM_ERESULT_account_login_denied_throttle,
-  TEK_SC_CM_ERESULT_two_factor_code_mismatch,
-  TEK_SC_CM_ERESULT_two_factor_activation_code_mismatch,
-  TEK_SC_CM_ERESULT_account_associated_to_multiple_partners,
-  TEK_SC_CM_ERESULT_not_modified,
-  TEK_SC_CM_ERESULT_no_mobile_device,
-  TEK_SC_CM_ERESULT_time_not_synced,
-  TEK_SC_CM_ERESULT_sms_code_failed,
-  TEK_SC_CM_ERESULT_account_limit_exceeded,
-  TEK_SC_CM_ERESULT_account_activity_limit_exceeded,
-  TEK_SC_CM_ERESULT_phone_activity_limit_exceeded,
-  TEK_SC_CM_ERESULT_refund_to_wallet,
-  TEK_SC_CM_ERESULT_email_send_failure,
-  TEK_SC_CM_ERESULT_not_settled,
-  TEK_SC_CM_ERESULT_need_captcha,
-  TEK_SC_CM_ERESULT_gslt_denied,
-  TEK_SC_CM_ERESULT_gs_owner_denied,
-  TEK_SC_CM_ERESULT_invalid_item_type,
-  TEK_SC_CM_ERESULT_ip_banned,
-  TEK_SC_CM_ERESULT_gslt_expired,
-  TEK_SC_CM_ERESULT_insufficient_funds,
-  TEK_SC_CM_ERESULT_too_many_pending,
-  TEK_SC_CM_ERESULT_no_site_licenses_found,
-  TEK_SC_CM_ERESULT_wg_network_send_exceeded,
-  TEK_SC_CM_ERESULT_account_not_friends,
-  TEK_SC_CM_ERESULT_limited_user_account,
-  TEK_SC_CM_ERESULT_cant_remove_item,
-  TEK_SC_CM_ERESULT_account_deleted,
-  TEK_SC_CM_ERESULT_existing_user_cancelled_license,
-  TEK_SC_CM_ERESULT_community_cooldown,
-  TEK_SC_CM_ERESULT_no_launcher_specified,
-  TEK_SC_CM_ERESULT_must_agree_to_ssa,
-  TEK_SC_CM_ERESULT_launcher_migrated,
-  TEK_SC_CM_ERESULT_steam_realm_mismatch,
-  TEK_SC_CM_ERESULT_invalid_signature,
-  TEK_SC_CM_ERESULT_parse_failure,
-  TEK_SC_CM_ERESULT_no_verified_phone,
-  TEK_SC_CM_ERESULT_insufficient_battery,
-  TEK_SC_CM_ERESULT_charger_required,
-  TEK_SC_CM_ERESULT_cached_credential_invalid,
-  TEK_SC_CM_ERESULT_phone_number_is_voip,
-  TEK_SC_CM_ERESULT_not_supported,
-  TEK_SC_CM_ERESULT_family_size_limit_exceeded
+enum tsc_cm_eresult {
+  TSC_CM_ERESULT_invalid,
+  TSC_CM_ERESULT_ok,
+  TSC_CM_ERESULT_fail,
+  TSC_CM_ERESULT_no_connection,
+  TSC_CM_ERESULT_invalid_password = 5,
+  TSC_CM_ERESULT_logged_in_elsewhere,
+  TSC_CM_ERESULT_invalid_protocol_ver,
+  TSC_CM_ERESULT_invalid_param,
+  TSC_CM_ERESULT_file_not_found,
+  TSC_CM_ERESULT_busy,
+  TSC_CM_ERESULT_invalid_state,
+  TSC_CM_ERESULT_invalid_name,
+  TSC_CM_ERESULT_invalid_email,
+  TSC_CM_ERESULT_duplicate_name,
+  TSC_CM_ERESULT_access_denied,
+  TSC_CM_ERESULT_timeout,
+  TSC_CM_ERESULT_banned,
+  TSC_CM_ERESULT_account_not_found,
+  TSC_CM_ERESULT_invalid_steam_id,
+  TSC_CM_ERESULT_service_unavailable,
+  TSC_CM_ERESULT_not_logged_on,
+  TSC_CM_ERESULT_pending,
+  TSC_CM_ERESULT_encryption_failure,
+  TSC_CM_ERESULT_insufficient_privilege,
+  TSC_CM_ERESULT_limit_exceeded,
+  TSC_CM_ERESULT_revoked,
+  TSC_CM_ERESULT_expired,
+  TSC_CM_ERESULT_already_redeemed,
+  TSC_CM_ERESULT_duplicate_request,
+  TSC_CM_ERESULT_already_owned,
+  TSC_CM_ERESULT_ip_not_found,
+  TSC_CM_ERESULT_persist_failed,
+  TSC_CM_ERESULT_locking_failed,
+  TSC_CM_ERESULT_logon_session_replaced,
+  TSC_CM_ERESULT_connect_failed,
+  TSC_CM_ERESULT_handshake_failed,
+  TSC_CM_ERESULT_io_failure,
+  TSC_CM_ERESULT_remote_disconnect,
+  TSC_CM_ERESULT_shopping_cart_not_found,
+  TSC_CM_ERESULT_blocked,
+  TSC_CM_ERESULT_ignored,
+  TSC_CM_ERESULT_no_match,
+  TSC_CM_ERESULT_account_disabled,
+  TSC_CM_ERESULT_service_read_only,
+  TSC_CM_ERESULT_account_not_featured,
+  TSC_CM_ERESULT_administrator_ok,
+  TSC_CM_ERESULT_content_version,
+  TSC_CM_ERESULT_try_another_cm,
+  TSC_CM_ERESULT_password_required_to_kick_session,
+  TSC_CM_ERESULT_already_logged_in_elsewhere,
+  TSC_CM_ERESULT_suspended,
+  TSC_CM_ERESULT_cancelled,
+  TSC_CM_ERESULT_data_corruption,
+  TSC_CM_ERESULT_disk_full,
+  TSC_CM_ERESULT_remote_call_failed,
+  TSC_CM_ERESULT_password_unset,
+  TSC_CM_ERESULT_external_account_unlinked,
+  TSC_CM_ERESULT_psn_ticket_invalid,
+  TSC_CM_ERESULT_external_account_already_linked,
+  TSC_CM_ERESULT_remote_file_conflict,
+  TSC_CM_ERESULT_illegal_password,
+  TSC_CM_ERESULT_same_as_previous_value,
+  TSC_CM_ERESULT_account_logon_denied,
+  TSC_CM_ERESULT_cannot_use_old_password,
+  TSC_CM_ERESULT_invalid_login_auth_code,
+  TSC_CM_ERESULT_account_logon_denied_no_mail,
+  TSC_CM_ERESULT_hardware_not_capable_of_ipt,
+  TSC_CM_ERESULT_ipt_init_error,
+  TSC_CM_ERESULT_parental_control_restricted,
+  TSC_CM_ERESULT_facebook_query_error,
+  TSC_CM_ERESULT_expired_login_auth_code,
+  TSC_CM_ERESULT_ip_login_restriction_failed,
+  TSC_CM_ERESULT_account_locked_down,
+  TSC_CM_ERESULT_account_logon_denied_verified_email_required,
+  TSC_CM_ERESULT_no_matching_url,
+  TSC_CM_ERESULT_bad_response,
+  TSC_CM_ERESULT_require_password_reentry,
+  TSC_CM_ERESULT_value_out_of_range,
+  TSC_CM_ERESULT_unexpected_error,
+  TSC_CM_ERESULT_disabled,
+  TSC_CM_ERESULT_invalid_ceg_submission,
+  TSC_CM_ERESULT_restricted_device,
+  TSC_CM_ERESULT_region_locked,
+  TSC_CM_ERESULT_rate_limit_exceeded,
+  TSC_CM_ERESULT_account_login_denied_need_two_factor,
+  TSC_CM_ERESULT_item_deleted,
+  TSC_CM_ERESULT_account_login_denied_throttle,
+  TSC_CM_ERESULT_two_factor_code_mismatch,
+  TSC_CM_ERESULT_two_factor_activation_code_mismatch,
+  TSC_CM_ERESULT_account_associated_to_multiple_partners,
+  TSC_CM_ERESULT_not_modified,
+  TSC_CM_ERESULT_no_mobile_device,
+  TSC_CM_ERESULT_time_not_synced,
+  TSC_CM_ERESULT_sms_code_failed,
+  TSC_CM_ERESULT_account_limit_exceeded,
+  TSC_CM_ERESULT_account_activity_limit_exceeded,
+  TSC_CM_ERESULT_phone_activity_limit_exceeded,
+  TSC_CM_ERESULT_refund_to_wallet,
+  TSC_CM_ERESULT_email_send_failure,
+  TSC_CM_ERESULT_not_settled,
+  TSC_CM_ERESULT_need_captcha,
+  TSC_CM_ERESULT_gslt_denied,
+  TSC_CM_ERESULT_gs_owner_denied,
+  TSC_CM_ERESULT_invalid_item_type,
+  TSC_CM_ERESULT_ip_banned,
+  TSC_CM_ERESULT_gslt_expired,
+  TSC_CM_ERESULT_insufficient_funds,
+  TSC_CM_ERESULT_too_many_pending,
+  TSC_CM_ERESULT_no_site_licenses_found,
+  TSC_CM_ERESULT_wg_network_send_exceeded,
+  TSC_CM_ERESULT_account_not_friends,
+  TSC_CM_ERESULT_limited_user_account,
+  TSC_CM_ERESULT_cant_remove_item,
+  TSC_CM_ERESULT_account_deleted,
+  TSC_CM_ERESULT_existing_user_cancelled_license,
+  TSC_CM_ERESULT_community_cooldown,
+  TSC_CM_ERESULT_no_launcher_specified,
+  TSC_CM_ERESULT_must_agree_to_ssa,
+  TSC_CM_ERESULT_launcher_migrated,
+  TSC_CM_ERESULT_steam_realm_mismatch,
+  TSC_CM_ERESULT_invalid_signature,
+  TSC_CM_ERESULT_parse_failure,
+  TSC_CM_ERESULT_no_verified_phone,
+  TSC_CM_ERESULT_insufficient_battery,
+  TSC_CM_ERESULT_charger_required,
+  TSC_CM_ERESULT_cached_credential_invalid,
+  TSC_CM_ERESULT_phone_number_is_voip,
+  TSC_CM_ERESULT_not_supported,
+  TSC_CM_ERESULT_family_size_limit_exceeded
 };
-/// @copydoc tek_sc_cm_eresult
-typedef enum tek_sc_cm_eresult tek_sc_cm_eresult;
+/// @copydoc tsc_cm_eresult
+typedef enum tsc_cm_eresult tsc_cm_eresult;
 
 /// CM authentication session status values.
-enum tek_sc_cm_auth_status {
+enum tsc_cm_auth_status {
   /// Authentication session has been completed, `result` and `token` can be
   ///    inspected for result.
-  TEK_SC_CM_AUTH_STATUS_completed,
+  TSC_CM_AUTH_STATUS_completed,
   /// New URL for QR code has been generated, speicifed in `url`.
-  TEK_SC_CM_AUTH_STATUS_new_url,
+  TSC_CM_AUTH_STATUS_new_url,
   /// A confirmation specified by `confirmation_types` is required for
   ///    authentication to proceed.
-  TEK_SC_CM_AUTH_STATUS_awaiting_confirmation
+  TSC_CM_AUTH_STATUS_awaiting_confirmation
 };
-/// @copydoc tek_sc_cm_auth_status
-typedef enum tek_sc_cm_auth_status tek_sc_cm_auth_status;
+/// @copydoc tsc_cm_auth_status
+typedef enum tsc_cm_auth_status tsc_cm_auth_status;
 
 /// Types of CM authentication confirmations.
-enum [[clang::flag_enum]] tek_sc_cm_auth_confirmation_type {
+enum [[gnu::flag_enum]] tsc_cm_auth_confirm_type {
   /// No confirmation required.
-  TEK_SC_CM_AUTH_CONFIRMATION_TYPE_none,
+  TSC_CM_AUTH_CONFIRM_TYPE_none,
   /// Pressing confirmation button in the mobile app.
-  TEK_SC_CM_AUTH_CONFIRMATION_TYPE_device = 1 << 0,
+  TSC_CM_AUTH_CONFIRM_TYPE_device = 1 << 0,
   /// Entering TOTP Steam Guard code from the mobile app.
-  TEK_SC_CM_AUTH_CONFIRMATION_TYPE_guard_code = 1 << 1,
+  TSC_CM_AUTH_CONFIRM_TYPE_guard_code = 1 << 1,
   /// Entering confirmation code sent via email.
-  TEK_SC_CM_AUTH_CONFIRMATION_TYPE_email = 1 << 2
+  TSC_CM_AUTH_CONFIRM_TYPE_email = 1 << 2
 };
-/// @copydoc tek_sc_cm_auth_confirmation_type
-typedef enum tek_sc_cm_auth_confirmation_type tek_sc_cm_auth_confirmation_type;
+/// @copydoc tsc_cm_auth_confirm_type
+typedef enum tsc_cm_auth_confirm_type tsc_cm_auth_confirm_type;
 
-/// Prototype of CM client callback function.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that emitted the callback.
-/// @param data
-///    Data associated with the callback. The type of data depends on the
-///    function that registered the callback.
-/// @param user_data
-///    User data pointer previously passed to @ref tek_sc_cm_client_create or
-///    @ref tek_sc_cm_set_user_data for @p client.
-typedef void tek_sc_cm_callback_func(tek_sc_cm_client *_Nullable client,
-                                     void *_Nonnull data,
-                                     void *_Nullable user_data);
-
-/// Data parsed from a Steam authentication token.
-typedef struct tek_sc_cm_auth_token_info tek_sc_cm_auth_token_info;
-/// @copydoc tek_sc_cm_auth_token_info
-struct tek_sc_cm_auth_token_info {
-  // Steam ID of the account that the token authenticates.
+/// Data parsed from a Steam authorization token.
+typedef struct tsc_cm_auth_token_info tsc_cm_auth_token_info;
+/// @copydoc tsc_cm_auth_token_info
+struct tsc_cm_auth_token_info {
+  // Steam ID of the account that the token authorizes.
   uint64_t steam_id;
   // Token expiration timestamp.
   time_t expires;
@@ -217,285 +231,553 @@ struct tek_sc_cm_auth_token_info {
   bool renewable;
 };
 
-/// Steam account license entry.
-typedef struct tek_sc_cm_lic_entry tek_sc_cm_lic_entry;
-/// @copydoc tek_sc_cm_lic_entry
-struct tek_sc_cm_lic_entry {
-  /// ID of the package granted by the license.
-  uint32_t package_id;
-  /// PICS access token for the package.
-  uint64_t access_token;
+//===--- Event types ------------------------------------------------------===//
+
+/// CM client event types.
+enum tsc_cm_ev_type {
+  /// The client has been disconnected from CM server. `data` points to a
+  ///    @ref tsc_cm_ev_disconnect.
+  TSC_CM_EV_TYPE_disconnect,
+  /// Received license list from the server. It's fired after successful logon
+  ///    or when a new license is added to current account. `data` points to a
+  ///    @ref tsc_cm_ev_licenses.
+  TSC_CM_EV_TYPE_licenses,
+  TSC_CM_NUM_EV_TYPES
+};
+/// @copydoc tsc_cm_ev_type
+typedef enum tsc_cm_ev_type tsc_cm_ev_type;
+
+#ifdef __cplusplus
+extern "C" {
+#endif // def __cplusplus
+
+/// Prototype of CM client event callback function.
+///
+/// These callbacks are invoked in the thread that runs library context's libuv
+///    event loop when receiving certain messages not associated with any
+///    particular requests.
+///
+/// @param client
+///    Pointer to the CM client instance that emitted the callback.
+/// @param type
+///    Type of the event that has occurred.
+/// @param [in] data
+///    Pointer to the event data, depending on @p type.
+/// @param user_data
+///    User data pointer previously passed to @ref tsc_cm_client_create or
+///    @ref tsc_cm_set_user_data for @p client.
+typedef void tsc_cm_ev_cb(tsc_cm_client *_Nonnull client, tsc_cm_ev_type type,
+                          const void *_Nonnull data, void *_Nullable user_data);
+
+#ifdef __cplusplus
+} // extern "C"
+#endif // def __cplusplus
+
+/// Data for @ref TSC_CM_EV_TYPE_disconnect callback.
+typedef struct tsc_cm_ev_disconnect tsc_cm_ev_disconnect;
+/// @copydoc tsc_cm_ev_disconnect
+struct tsc_cm_ev_disconnect {
+  /// Disconnection reason. For intended disconnections, @ref tsc_res_ok on it
+  ///    will return `true`.
+  tsc_res reason;
 };
 
-/// PICS request/response entry. Exact usage depends on kind of request.
-typedef struct tek_sc_cm_pics_entry tek_sc_cm_pics_entry;
-/// @copydoc tek_sc_cm_pics_entry
-struct tek_sc_cm_pics_entry {
-  /// PICS access token for the app/package.
-  uint64_t access_token;
-  /// ID of the app/package to get info or access token for.
+/// Steam account license entry.
+typedef struct tsc_cm_license_ent tsc_cm_license_ent;
+/// @copydoc tsc_cm_license_ent
+struct tsc_cm_license_ent {
+  /// ID of the package granted by the license.
   uint32_t id;
-  /// Size of the buffer pointed to by @ref data, in bytes.
-  int data_size;
-  /// On product info request's success, pointer to the buffer containing the
-  ///    product info in VDF or Binary VDF format. Must be freed with `free`
-  ///    after use.
-  void *_Nullable data;
-  /// Result codes for the product.
+  /// PICS access token for the package.
+  uint64_t token;
+};
+
+/// Data for @ref TSC_CM_EV_TYPE_licenses callback.
+typedef struct tsc_cm_ev_licenses tsc_cm_ev_licenses;
+/// @copydoc tsc_cm_ev_licenses
+struct tsc_cm_ev_licenses {
+  /// On success, pointer to the array of license entries sorted by package ID
+  ///    in ascending order. The pointer stays valid only during callback
+  ///    execution.
+  const tsc_cm_license_ent *_Nullable entries;
+  /// Number of elements provided in @ref entries.
+  size_t num_entries;
+};
+
+//===--- Request types ----------------------------------------------------===//
+
+/// CM request types identifying the structures used for them.
+enum tsc_cm_req_type {
+  /// Establish connection to a CM server. The request structure is
+  ///    @ref tsc_cm_req_connect.
+  TSC_CM_REQ_TYPE_connect,
+  /// Perform authentication to get token for a Steam account. The request
+  ///    structure is @ref tsc_cm_req_auth. The callback may be invoked multiple
+  ///    times, check `status` field.
+  TSC_CM_REQ_TYPE_auth,
+  /// Attempt to renew a Steam authorization token. The request structure is
+  ///    @ref tsc_cm_renew_token.
+  TSC_CM_REQ_TYPE_renew_token,
+  /// Log onto a Steam account. The request structure is @ref tsc_cm_req_logon.
+  TSC_CM_REQ_TYPE_logon,
+  /// Request encrypted ticket for an application. The request structure is
+  ///    @ref tsc_cm_req_enc_app_ticket.
+  TSC_CM_REQ_TYPE_enc_app_ticket,
+  /// Request PICS access tokens for specified products. The request structure
+  ///    is @ref tsc_cm_req_pics.
+  TSC_CM_REQ_TYPE_pics_at,
+  /// Request PICS product information for specified products. The request
+  ///    structure is @ref tsc_cm_req_pics.
+  TSC_CM_REQ_TYPE_pics_pi,
+  /// Request the list of products that have had changes since specified
+  ///    changenumber via PICS. The request structure is @ref tsc_cm_req_picsc.
+  TSC_CM_REQ_TYPE_picsc,
+  /// Request SteamPipe server list. The request structure is
+  ///    @ref tsc_cm_req_sp_srvs.
+  TSC_CM_REQ_TYPE_sp_srvs,
+  /// Request CDN authorization token for specified SteamPipe server. The
+  ///    request structure is @ref tsc_cm_req_cdn_at.
+  TSC_CM_REQ_TYPE_cdn_at,
+  /// Request AES-256 decryption key for specified depot. The request structure
+  ///    is @ref tsc_cm_req_dk.
+  TSC_CM_REQ_TYPE_dk,
+  /// Request a manifest request code. The request structure is
+  ///    @ref tsc_cm_req_mrc.
+  TSC_CM_REQ_TYPE_mrc,
+  /// Request information about patch between specified manifests. The request
+  ///    structure is @ref tsc_cm_req_dp_info.
+  TSC_CM_REQ_TYPE_dp_info,
+  /// Request details for specified Steam Workshop items. The request structure
+  ///    is @ref tsc_cm_req_ws.
+  TSC_CM_REQ_TYPE_ws_details,
+  /// Query Steam Workshop items. The request structure is @ref tsc_cm_req_ws.
+  TSC_CM_REQ_TYPE_ws_query
+};
+/// @copydoc tsc_cm_req_type
+typedef enum tsc_cm_req_type tsc_cm_req_type;
+
+/// Base structure for CM requests.
+typedef struct tsc_cm_req_base tsc_cm_req_base;
+
+#ifdef __cplusplus
+extern "C" {
+#endif // def __cplusplus
+
+/// Prototype of CM client callback function.
+///
+/// These callbacks may be invoked either in the the thread that called the
+///    request function, before said function returns, or in the thread that
+///    runs library context's libuv event loop. Applications should not make any
+///    assumptions regarding which context the callback is executed in.
+///
+/// @param client
+///    Pointer to the CM client instance that emitted the callback.
+/// @param data
+///    Pointer to the request structure previously passed to @ref tsc_cm_req.
+/// @param user_data
+///    User data pointer previously passed to @ref tsc_cm_client_create or
+///    @ref tsc_cm_set_user_data for @p client.
+typedef void tsc_cm_req_cb(tsc_cm_client *_Nonnull client,
+                           tsc_cm_req_base *_Nonnull data,
+                           void *_Nullable user_data);
+
+#ifdef __cplusplus
+} // extern "C"
+#endif // def __cplusplus
+
+/// @copydoc tsc_cm_req_base
+struct tsc_cm_req_base {
+  /// [In] Type of the request that identifies which structure will it be cast
+  ///    to.
+  tsc_cm_req_type type;
+  /// [In] Timeout for performing the request, after which it'll be forcibly
+  ///    cancelled, in milliseconds.
+  uint32_t timeout_ms;
+  /// [In] Pointer to the callback function that will be invoked upon request
+  ///    completion. It will be invoked exactly once unless otherwise specified
+  ///    by the request type. It can be invoked either in the the thread that
+  ///    called @ref tsc_cm_req, before it returns, or in the thread that runs
+  ///    library context's libuv event loop. Users should not make any
+  ///    assumptions regarding which context the callback is executed in.
+  tsc_cm_req_cb *_Nonnull cb;
+  /// [In, Out] User-defined pointer.
+  void *_Nullable user_data;
+  /// [Out] Result of performing the request. It will be set right before
+  ///    invoking @ref cb.
   tsc_res result;
 };
 
-/// PICS application info change entry.
-typedef struct tek_sc_cm_pics_change_entry tek_sc_cm_pics_change_entry;
-/// @copydoc tek_sc_cm_pics_change_entry
-struct tek_sc_cm_pics_change_entry {
-  /// ID of the application that changed.
+/// CM connection request.
+typedef struct tsc_cm_req_connect tsc_cm_req_connect;
+/// @copydoc tsc_cm_req_connect
+struct tsc_cm_req_connect {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// Hostname of the CM server to connect to, as a null-terminated UTF-8
+  ///    string. The pointer must remain valid until the request is complete.
+  const char *_Nonnull hostname;
+  /// CM server's port to connect to.
+  uint16_t port;
+};
+
+/// Authentication session request.
+///
+/// All [In] string pointers must remain valid until the request is complete.
+typedef struct tsc_cm_req_auth tsc_cm_req_auth;
+/// @copydoc tsc_cm_req_auth
+struct tsc_cm_req_auth {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] User-friendly device name to send to Steam, as a null-terminated
+  ///    UTF-8 string. This name will be displayed in the list of authorized
+  ///    devices in the Steam mobile app.
+  const char *_Nonnull device_name;
+  /// [In] Steam account name (login), as a null-terminated UTF-8 string. If
+  ///    `nullptr`, QR-code based authentication session is started and
+  ///    @ref password is unused.
+  const char *_Nullable account_name;
+  /// [In] Password for the account, as a null-terminated UTF-8 string. Must
+  ///    be set if @ref account_name is set as well. The password is encrypted
+  ///    with account's RSA public key before being sent to the server.
+  const char *_Nullable password;
+  /// [Out] Current status of the authentication session.
+  tsc_cm_auth_status status;
+  union {
+    /// [Out] If @ref status is @ref TSC_CM_AUTH_STATUS_awaiting_confirmation,
+    ///    bitmask of supported confirmation types.
+    tsc_cm_auth_confirm_type confirmation_types;
+    /// [Out] If @ref status is @ref TSC_CM_AUTH_STATUS_new_url, authentication
+    ///    URL, as a null-terminated UTF-8 string, to be encoded into a QR code.
+    ///    The pointer stays valid only during callback execution.
+    const char *_Nullable url;
+    /// [Out] If @ref status is @ref TSC_CM_AUTH_STATUS_completed and
+    ///    `base.result` indicates success, authorization token, as a
+    ///    null-terminated UTF-8 string. The pointer stays valid only during
+    ///    callback execution.
+    const char *_Nullable token;
+  };
+};
+
+/// Authorization token renewal request.
+typedef struct tsc_cm_req_renew_token tsc_cm_req_renew_token;
+/// @copydoc tsc_cm_req_renew_token
+struct tsc_cm_req_renew_token {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In, Out] On request, Steam authorization token to renew, as a
+  ///    null-terminated UTF-8 string, which only must remain valid during
+  ///    @ref tsc_cm_req call. On successful response, if Steam accepted the
+  ///    renewal, it's set to the new authorization token (the pointer stays
+  ///    valid only during callback execution), while the old one is
+  ///    invalidated. If Steam refused the renewal, it's set to `nullptr`.
+  const char *_Nullable token;
+};
+
+/// Account log-on request.
+typedef struct tsc_cm_req_logon tsc_cm_req_logon;
+/// @copydoc tsc_cm_req_logon
+struct tsc_cm_req_logon {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] Authorization token for an account to log onto, as a null-terminated
+  ///    UTF-8 string. The pointer must remain valid only during @ref tsc_cm_req
+  ///    call. If `nullptr`, an anonymous account is used instead.
+  const char *_Nullable token;
+  /// [In, Out] On request, cell ID desired by the client. On successful
+  ///    response, client's cell ID determined by the server, which should be
+  ///    the same if it wasn't @ref TSC_CELL_ID_auto.
+  tsc_cell_id cell_id;
+};
+
+/// Encrypted application ticket request.
+typedef struct tsc_cm_req_enc_app_ticket tsc_cm_req_enc_app_ticket;
+/// @copydoc tsc_cm_req_enc_app_ticket
+struct tsc_cm_req_enc_app_ticket {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] ID of the application to request ticket for.
+  uint32_t app_id;
+  /// [In, Out] On request, optional pointer to data to include into the ticket,
+  ///    which only must remain valid during @ref tsc_cm_req call. On successful
+  ///    response, pointer to the buffer containing the encrypted
+  ///    ticket, which stays valid only during callback execution.
+  const void *_Nullable data;
+  /// [In, Out] Size of the buffer pointed to by @ref data, in bytes.
+  size_t size;
+};
+
+/// PICS product entry used by related requests.
+typedef struct tsc_cm_pics_ent tsc_cm_pics_ent;
+/// @copydoc tsc_cm_pics_ent
+struct tsc_cm_pics_ent {
+  /// [In] ID of the application/package.
   uint32_t id;
-  /// Value indicating whether requesting application info requires a token.
+  /// [Out for @ref TSC_CM_REQ_TYPE_pics_at,
+  //     In for @ref TSC_CM_REQ_TYPE_pics_pi] PICS access token for the product.
+  uint64_t token;
+  /// [Out] On successful @ref TSC_CM_REQ_TYPE_pics_pi response, pointer to the
+  ///    buffer containing the product info in VDF or Binary VDF format. Must be
+  ///    freed with `free` after use.
+  void *_Nullable data;
+  /// [Out] Size of the buffer pointed to by @ref data, in bytes.
+  size_t size;
+  /// [Out] Result of performing the request for the product.
+  tsc_res result;
+};
+
+/// PICS request.
+typedef struct tsc_cm_req_pics tsc_cm_req_pics;
+/// @copydoc tsc_cm_req_pics
+struct tsc_cm_req_pics {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] Pointer to the array of application entries to process. On successful
+  ///    response, entries' [Out] fields will be set. Note that their `result`
+  ///    memeber value may be different from `base.result` and each other.
+  tsc_cm_pics_ent *_Nullable apps;
+  /// [In] Number of elements provided in @ref apps.
+  size_t num_apps;
+  /// [In] Pointer to the array of package entries to process. On successful
+  ///    response, entries' [Out] fields will be set. Note that their `result`
+  ///    memeber value may be different from `base.result` and each other.
+  tsc_cm_pics_ent *_Nullable packages;
+  /// [In] Number of elements provided in @ref packages.
+  size_t num_packages;
+  /// [In] Timeout for HTTP downloads that might be performed when processing
+  ///    @ref TSC_CM_REQ_TYPE_pics_pi requests, in milliseconds. The downloads
+  ///    are performed in the thread that runs library context's libuv event
+  ///    loop, which means that no other CM messages will be processed until
+  ///    they finish or this timeout is reached.
+  long http_timeout_ms;
+};
+
+/// PICS product info change entry.
+typedef struct tsc_cm_picsc_ent tsc_cm_picsc_ent;
+/// @copydoc tsc_cm_picsc_ent
+struct tsc_cm_picsc_ent {
+  /// ID of the application/package that had a change.
+  uint32_t id;
+  /// Value indicating whether requesting product info requires an access token.
   bool needs_token;
 };
 
+/// @def TSC_CM_PICSC_FULL_UPD
+/// A value indicating that there've been too many products changed for their
+///    list to be provided.
+#define TSC_CM_PICSC_FULL_UPD SIZE_MAX
+
+/// PICS changes request.
+typedef struct tsc_cm_req_picsc tsc_cm_req_picsc;
+/// @copydoc tsc_cm_req_picsc
+struct tsc_cm_req_picsc {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In, Out] On request, the changenumber to get changes since. On successful
+  ///    response, PICS' current changenumber.
+  uint32_t changenum;
+  /// [Out] On success, pointer to the array of application change entries. The
+  ///    pointer stays valid only during callback execution.
+  const tsc_cm_picsc_ent *_Nullable apps;
+  /// [Out] Number of elements provided in @ref apps. If it's set to
+  ///    @ref TSC_CM_PICSC_FULL_UPD, then @ref apps is `nullptr`, and the user
+  ///    should assume that all applications had changes.
+  size_t num_apps;
+  /// [Out] On success, pointer to the array of package change entries. The
+  ///    pointer stays valid only during callback execution.
+  const tsc_cm_picsc_ent *_Nullable packages;
+  /// [Out] Number of elements provided in @ref packages. If it's set to
+  ///    @ref TSC_CM_PICSC_FULL_UPD, then @ref packages is `nullptr`, and the
+  ///    user should assume that all packages had changes.
+  size_t num_packages;
+};
+
+/// SteamPipe server types.
+enum tsc_cm_sp_srv_type {
+  /// Other server types ignored by tek-steamclient.
+  TSC_CM_SP_SRV_TYPE_other,
+  /// Third-party CDNs.
+  TSC_CM_SP_SRV_TYPE_cdn,
+  /// Valve-managed regional cache servers.
+  TSC_CM_SP_SRV_TYPE_steam_cache
+};
+/// @copydoc tsc_cm_sp_srv_type
+typedef enum tsc_cm_sp_srv_type tsc_cm_sp_srv_type;
+
 /// SteamPipe server entry.
-typedef struct tek_sc_cm_sp_srv_entry tek_sc_cm_sp_srv_entry;
-/// @copydoc tek_sc_cm_sp_srv_entry
-struct tek_sc_cm_sp_srv_entry {
-  /// Hostname of the server, as a null-terminated UTF-8 string.
-  /// Located in the same buffer as the entry, should not be freed on its own.
-  const char *_Nonnull host;
-  /// If the server requires a CDN auth token, user should provide it as a
-  ///    null-terminated UTF-8 string. SteamPipe downloader interface functions
-  ///    may obtain it automatically when provided with a CM client instance. In
-  ///    that case, you must free it with `free` after you're done using
-  ///    SteamPipe downloader interface functions.
-  const char *_Nullable auth_token;
-  /// Value indicating whether the server supports HTTPS.
-  bool supports_https;
+typedef struct tsc_cm_sp_srv_ent tsc_cm_sp_srv_ent;
+/// @copydoc tsc_cm_sp_srv_ent
+struct tsc_cm_sp_srv_ent {
+  /// Type of the server.
+  tsc_cm_sp_srv_type type;
+  /// Steam's internal source ID of the server.
+  uint32_t src_id;
+  /// Hostname of the server, as a null-terminated UTF-8 string. The pointer
+  ///    stays valid only during callback execution.
+  const char *_Nonnull hostname;
+  /// Server's weighted load, affected by server's own load and distance to it
+  ///    from the client. Smaller value means more preferable.
+  float wtd_load;
+  /// Priority class that the server belongs to. Servers from the higher
+  ///    priority class should be used first.
+  uint32_t priority_class;
+  /// Value indicating whether the server mandates using HTTPS protocol.
+  bool https_mandatory;
+};
+
+/// SteamPipe server list request.
+typedef struct tsc_cm_req_sp_srvs tsc_cm_req_sp_srvs;
+/// @copydoc tsc_cm_req_sp_srvs
+struct tsc_cm_req_sp_srvs {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] ID of the cell to get servers for. May have no effect on some
+  ///    networks.
+  tsc_cell_id cell_id;
+  /// [In, Out] On request, optional pointer to the array of server entries
+  ///    currently used by the user. On success, pointer to the array of
+  ///    returned server entries. Such pointer stays valid only during callback
+  ///    execution. If the list hasn't changed compared to the one supplied in
+  ///    request, the pointer remains unchanged instead.
+  const tsc_cm_sp_srv_ent *_Nullable srvs;
+  /// [In, Out] Number of elements provided in @ref srvs.
+  size_t num_srvs;
+};
+
+/// CDN authorization token request.
+typedef struct tsc_cm_req_cdn_at tsc_cm_req_cdn_at;
+/// @copydoc tsc_cm_req_cdn_at
+struct tsc_cm_req_cdn_at {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] ID of the depot to get token for.
+  uint32_t depot_id;
+  /// [In] Hostname of the server to get token for, as a null-terminated UTF-8
+  ///    string. The pointer must remain valid only during @ref tsc_cm_req call.
+  const char *_Nonnull hostname;
+  /// [Out] On success, ready-to-use argument that must be appended to all
+  ///    request URLs for the server, as a null-terminated UTF-8 string. The
+  ///    pointer stays valid only during callback execution. `nullptr` indicates
+  ///    that the server doesn't need authorization tokens.
+  const char *_Nullable token;
+  /// [Out] If @ref token is provided, its expiration timestamp.
+  time_t expires;
+};
+
+/// Depot decryption key request.
+typedef struct tsc_cm_req_dk tsc_cm_req_dk;
+/// @copydoc tsc_cm_req_dk
+struct tsc_cm_req_dk {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] ID of the application that the depot belongs to.
+  uint32_t app_id;
+  /// [In] ID of the depot to get decryption key for.
+  uint32_t depot_id;
+  /// [Out] On success, decryption key for the depot.
+  tsc_aes256_key key;
+};
+
+/// Manifest request code request.
+typedef struct tsc_cm_req_mrc tsc_cm_req_mrc;
+/// @copydoc tsc_cm_req_mrc
+struct tsc_cm_req_mrc {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] ID of the application that the depot belongs to.
+  uint32_t app_id;
+  /// [In] ID of the depot that the manifest belongs to.
+  uint32_t depot_id;
+  /// [In] ID of the manifest to get request code for.
+  uint64_t manifest_id;
+  /// [In] Name of the content branch that the manifest belongs to, as a
+  ///    null-terminated UTF-8 string. The pointer must remain valid only during
+  ///    @ref tsc_cm_req call. If `nullptr`, the default "public" branch is
+  ///    implied.
+  const char *_Nullable branch;
+  /// [Out] On success, current manifest request code value. MRCs on the servers
+  ///    are updated every 5 minutes, but exact intervals are unpredictable due
+  ///    to clock drifting.
+  uint64_t request_code;
+};
+
+/// Depot patch information request.
+typedef struct tsc_cm_req_dp_info tsc_cm_req_dp_info;
+/// @copydoc tsc_cm_req_dp_info
+struct tsc_cm_req_dp_info {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] ID of the application that the depot belongs to.
+  uint32_t app_id;
+  /// [In] ID of the depot that the manifests belong to.
+  uint32_t depot_id;
+  /// [In] ID of the source manifest for patching.
+  uint64_t src_manifest_id;
+  /// [In] ID of the target manifest for patching.
+  uint64_t tgt_manifest_id;
+  /// [Out] On success, size of the patch file, in bytes. If zero, no patch is
+  ///    available between specified manifests.
+  size_t size;
 };
 
 /// Steam Workshop item details.
 ///
-/// Pointers stay valid during the callback and should not be freed.
-typedef struct tek_sc_cm_ws_item_details tek_sc_cm_ws_item_details;
-/// @copydoc tek_sc_cm_ws_item_details
-struct tek_sc_cm_ws_item_details {
-  /// ID of the item.
+/// Pointers stay valid only during callback execution.
+typedef struct tsc_cm_ws_item_details tsc_cm_ws_item_details;
+/// @copydoc tsc_cm_ws_item_details
+struct tsc_cm_ws_item_details {
+  /// [In for @ref TSC_CM_REQ_TYPE_ws_details,
+  ///    Out for @ref TSC_CM_REQ_TYPE_ws_query] ID of the Workshop item.
   uint64_t id;
-  /// ID of the item's latest manifest.
+  /// [Out] ID of the application that the item belongs to.
+  uint32_t app_id;
+  /// [Out] ID of the item's current manifest.
   uint64_t manifest_id;
-  /// Last item update timestamp.
+  /// [Out] Item's last update timestamp.
   time_t last_updated;
-  /// Name of the item, as a null-terminated UTF-8 string.
+  /// [Out] Name of the item, as a null-terminated UTF-8 string.
   const char *_Nullable name;
-  /// URL of the item's preview image, as a null-terminated UTF-8 string.
+  /// [Out] URL of the item's preview image, as a null-terminated UTF-8 string.
   const char *_Nullable preview_url;
-  /// If the item is a collection, pointer to the array of IDs of items that
-  ///    compose it.
+  /// [Out] If the item is a collection, pointer to the array of IDs of items
+  ///    contained in it.
   const uint64_t *_Nullable children;
-  /// Number of IDs pointed to by @ref children.
-  int num_children;
-  /// ID of the application that the item belongs to.
-  uint32_t app_id;
-  /// Result codes for the item.
+  /// [Out] Number of elements provided in @ref children.
+  size_t num_children;
+  /// [Out] Result of performing the request for the item.
   tsc_res result;
 };
 
-/// Data for authentication session callbacks.
-///
-/// Pointers stay valid during the callback and should not be freed.
-typedef struct tek_sc_cm_data_auth_polling tek_sc_cm_data_auth_polling;
-/// @copydoc tek_sc_cm_auth_polling_data
-struct tek_sc_cm_data_auth_polling {
-  /// Status of the authentication session.
-  tek_sc_cm_auth_status status;
-  /// Supported confirmation types, if @ref status is
-  ///    @ref TEK_SC_CM_AUTH_STATUS_awaiting_confirmation.
-  tek_sc_cm_auth_confirmation_type confirmation_types;
-  /// Authentication URL, as a null-terminated UTF-8 string, to be displayed as
-  ///    a QR code, if @ref status is @ref TEK_SC_CM_AUTH_STATUS_new_url.
-  const char *_Nullable url;
-  /// Authentication token, as a null-terminated UTF-8 string, if @ref status is
-  ///    @ref TEK_SC_CM_AUTH_STATUS_completed and @ref result indicates success.
-  ///    The pointer stays valid during the callback and should not be freed.
-  const char *_Nullable token;
-  /// Result codes for the session, if @ref status is
-  ///    @ref TEK_SC_CM_AUTH_STATUS_completed.
-  tsc_res result;
-};
-
-/// Data for CDN auth token requests and callbacks.
-typedef struct tek_sc_cm_data_cdn_auth_token tek_sc_cm_data_cdn_auth_token;
-/// @copydoc tek_sc_cm_data_cdn_auth_token
-struct tek_sc_cm_data_cdn_auth_token {
-  /// ID of the depot to get token for.
-  uint32_t depot_id;
-  /// Hostname of the server to get token for, as a null-terminated UTF-8
-  ///    string.
-  const char *_Nonnull hostname;
-  /// On success, ready-to-use argument that must be appended to all request
-  ///    URLs for the server, as a null-terminated UTF-8 string. The pointer
-  ///    stays valid during the callback and should not be freed. If null, that
-  ///    means that the server doesn't need auth tokens.
-  const char *_Nullable token;
-  /// If @ref token is provided, timestamp indicating when it expires.
-  time_t expires;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for depot decryption key requests and callbacks.
-typedef struct tek_sc_cm_data_depot_key tek_sc_cm_data_depot_key;
-/// @copydoc tek_sc_cm_data_depot_key
-struct tek_sc_cm_data_depot_key {
-  /// ID of the application that the depot belongs to.
-  uint32_t app_id;
-  /// ID of the depot to get decryption key for.
-  uint32_t depot_id;
-  /// On success, decryption key for the depot.
-  tsc_aes256_key key;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for depot patch info callbacks.
-typedef struct tek_sc_cm_data_dp_info tek_sc_cm_data_dp_info;
-/// @copydoc tek_sc_cm_data_dp_info
-struct tek_sc_cm_data_dp_info {
-  /// On success, value indicating whether a patch is available for specified
-  ///    manifests.
-  bool available;
-  /// If @ref available is set, size of the patch file, in bytes.
-  int64_t size;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for encrypted app ticket requests and callbacks.
-typedef struct tek_sc_cm_data_enc_app_ticket tek_sc_cm_data_enc_app_ticket;
-/// @copydoc tek_sc_cm_data_enc_app_ticket
-struct tek_sc_cm_data_enc_app_ticket {
-  /// ID of the application to request ticket for.
-  uint32_t app_id;
-  /// Size of the buffer pointed to by @ref data, in bytes.
-  int data_size;
-  /// On request, optional pointer to data to include into the ticket. On
-  ///    successful response, pointer to the buffer containing the encrypted
-  ///    ticket, which stays valid during the callback and should not be freed.
-  const void *_Nullable data;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for license list callbacks.
-typedef struct tek_sc_cm_data_lics tek_sc_cm_data_lics;
-/// @copydoc tek_sc_cm_data_lics
-struct tek_sc_cm_data_lics {
-  /// On success, pointer to the array of license entries sorted by package ID
-  ///    in ascending order. The pointer stays valid until the CM client
-  ///    instance is disconnected, and should not be freed.
-  const tek_sc_cm_lic_entry *_Nullable entries;
-  /// Number of entries pointed to by @ref entries.
-  int num_entries;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for manifest request code requests and callbacks.
-typedef struct tek_sc_cm_data_mrc tek_sc_cm_data_mrc;
-/// @copydoc tek_sc_cm_data_mrc
-struct tek_sc_cm_data_mrc {
-  /// ID of the application that the depot belongs to.
-  uint32_t app_id;
-  /// ID of the depot that the manifest belongs to.
-  uint32_t depot_id;
-  /// ID of the manifest to get request code for.
-  uint64_t manifest_id;
-  /// On success, manifest request code value.
-  uint64_t request_code;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for PICS access token and product info requests and callbacks.
-typedef struct tek_sc_cm_data_pics tek_sc_cm_data_pics;
-/// @copydoc tek_sc_cm_data_pics
-struct tek_sc_cm_data_pics {
-  /// Pointer to the array of app entries.
-  tek_sc_cm_pics_entry *_Nullable app_entries;
-  /// Pointer to the array of package entries.
-  tek_sc_cm_pics_entry *_Nullable package_entries;
-  /// Number of entries pointed to by @ref app_entries.
-  int num_app_entries;
-  /// Number of entries pointed to by @ref package_entries.
-  int num_package_entries;
-  /// Timeout for HTTP info buffer downloads, in milliseconds. The download is
-  ///    performed in the connection processing thread, which means that no
-  ///    other CM messages will be processed until it finishes.
-  long timeout_ms;
-  /// General result codes for the response. Even on success, `result` fields of
-  ///    individual entries may still indicate an error due to them being
-  ///    processed separately.
-  tsc_res result;
-};
-
-/// Data for PICS changes callbacks.
-typedef struct tek_sc_cm_data_pics_changes tek_sc_cm_data_pics_changes;
-/// @copydoc tek_sc_cm_data_pics_changes
-struct tek_sc_cm_data_pics_changes {
-  /// On success, pointer to the array of change entries. It stays valid during
-  ///    the callback and should not be freed.
-  const tek_sc_cm_pics_change_entry *_Nullable entries;
-  /// Number of entries pointed to by @ref entries. A special value of `-1`
-  ///    indicates that there are too many changes and the client should
-  ///    instead request info for all its apps.
-  int num_entries;
-  /// On success, current changenumber in PICS.
-  uint32_t changenumber;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for SteamPipe server list callbacks.
-typedef struct tek_sc_cm_data_sp_servers tek_sc_cm_data_sp_servers;
-/// @copydoc tek_sc_cm_data_sp_servers
-struct tek_sc_cm_data_sp_servers {
-  /// On success, pointer to the array of server entries. Must be freed with
-  ///    `free` after use.
-  tek_sc_cm_sp_srv_entry *_Nullable entries;
-  /// Number of entries pointed to by @ref entries.
-  int num_entries;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for token renewal callbacks.
-typedef struct tek_sc_cm_data_renew_token tek_sc_cm_data_renew_token;
-/// @copydoc tek_sc_cm_data_renew_token
-struct tek_sc_cm_data_renew_token {
-  /// New authentication token, as a null-terminated UTF-8 string, if Steam
-  ///    accepted the renewal. The pointer stays valid during the callback and
-  ///    should not be freed.
-  const char *_Nullable new_token;
-  /// Result codes for the response.
-  tsc_res result;
-};
-
-/// Data for Steam Workshop requests and callbacks.
-typedef struct tek_sc_cm_data_ws tek_sc_cm_data_ws;
-/// @copydoc tek_sc_cm_data_ws
-struct tek_sc_cm_data_ws {
-  /// Pointer to the array of item details entries.
-  tek_sc_cm_ws_item_details *_Nullable details;
-  /// Number of details entries pointed to by @ref details.
-  int num_details;
-  /// For query responses, the number of entries in @ref details that have been
-  ///    written.
-  int num_returned_details;
-  /// For query responses, the total number of items matching the query.
-  int total_items;
-  /// General result codes for the response. Even on success, `result` fields of
-  ///    individual entries may still indicate an error due to them being
-  ///    processed separately.
-  tsc_res result;
+/// Steam Workshop request.
+typedef struct tsc_cm_req_ws tsc_cm_req_ws;
+/// @copydoc tsc_cm_req_ws
+struct tsc_cm_req_ws {
+  /// Base request data.
+  tsc_cm_req_base base;
+  /// [In] Pointer to the array of item details entries to process. For
+  ///    @ref TSC_CM_REQ_TYPE_ws_details requests, on success the entires will
+  ///    be populated with details based on their `id` value. For
+  ///    @ref TSC_CM_REQ_TYPE_ws_query requests, on success up to
+  ///    @ref num_details entries will be populated with details of items
+  ///    matching the query, with @ref query.details_written set to number of
+  ///    populated entries.
+  tsc_cm_ws_item_details *_Nullable details;
+  /// [In] Number of elements provided in @ref details.
+  size_t num_details;
+  /// Fields applying only to @ref TSC_CM_REQ_TYPE_ws_query requests.
+  struct {
+    /// [In] ID of the application to query items for.
+    uint32_t app_id;
+    /// [In] Current page number to query, assuming that pages contain
+    ///    @ref num_details items each.
+    uint32_t page;
+    /// [In] Optional null-terminated UTF-8 search query text. The pointer must
+    ///    remain valid only during @ref tsc_cm_req call.
+    const char *_Nullable search_query;
+    /// [Out] The number of entries in @ref details that have been written.
+    size_t details_written;
+    /// [Out] The total number of items matching the query.
+    uint32_t total_items;
+  } query;
 };
 
 //===-- Functions ---------------------------------------------------------===//
@@ -504,484 +786,125 @@ struct tek_sc_cm_data_ws {
 extern "C" {
 #endif // def __cplusplus
 
-//===--- Create/destroy ---------------------------------------------------===//
+/// Download CM server list from Steam Web API.
+///
+/// @param cell_id
+///    User's cell ID to get closest servers for.
+/// @param timeout_ms
+///    Timeout for the download, in milliseconds.
+/// @param [out] res
+///    Optional address of variable that receives the error if operation fails.
+/// @return Populated CM server list structure. On failure, its `srvs` field is
+///    set to `nullptr` is returned, and @p res receives the error information.
+///    In the array, the entries with `port` value of 443 are placed first
+///    before others, due to them being less likely to be blocked by firewalls,
+///    and within those two groups the entries are sorted by `wtd_load` in
+///    ascending order.
+[[gnu::TSC_API, gnu::access(write_only, 3)]]
+tsc_cm_srv_list tsc_cm_get_srv_list(tsc_cell_id cell_id, long timeout_ms,
+                                    tsc_res *_Nullable res);
+
+/// Parse Steam authorization token.
+///
+/// @param [in] token
+///    Steam authorization token, as a null-terminated UTF-8 string.
+/// @param [out] info
+///    Address of variable that receives parsed token information on success.
+/// @return Value indicating whether the operation succeeded.
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::null_terminated_string_arg(1),
+  gnu::access(write_only, 2)]]
+bool tsc_cm_parse_auth_token(const char *_Nonnull token,
+                             tsc_cm_auth_token_info *_Nonnull info);
+
+/// Destroy a CM client instance.
+///
+/// @param client
+///    Pointer to the CM client instance to destroy. If it's connected, the
+///    function will submit disconnection request instead, and destruction will
+///    be delayed until the client is disconnected and all its libuv handles are
+///    closed.
+[[gnu::TSC_API, gnu::nonnull(1), clang::ownership_takes(tsc_cm_client, 1)]]
+void tsc_cm_client_destroy(tsc_cm_client *_Nonnull client);
 
 /// Create a Steam CM client instance.
 ///
-/// @param [in, out] lib_ctx
-///    Pointer to the library context hosting connection processing thread and
-///    providing and storing cache data.
+/// @param lib
+///    Pointer to the library context that will provide libuv event loop for
+///    processing connections and timeouts.
 /// @param user_data
-///    A pointer that will be passed to all callbacks associated with this
-///    client instance.
-/// @return Pointer to created CM client instance that can be passed to other
-///    functions. It must be destroyed with @ref tek_sc_cm_client_destroy after
-///    use. `nullptr` may be returned on failure.
-[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1),
-  gnu::access(none, 2)]] tek_sc_cm_client
-    *_Nullable tek_sc_cm_client_create(tsc_lib_ctx *_Nonnull lib_ctx,
-                                       void *_Nullable user_data);
-
-/// Request CM client instance to disconnect and free its memory afterwards.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance to destroy.
-[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
-void tek_sc_cm_client_destroy(tek_sc_cm_client *_Nonnull client);
+///    A user-defined pointer that will be passed to all callbacks associated
+///    with this client instance.
+/// @param [out] res
+///    Optional address of variable that receives the error if operation fails.
+/// @return Pointer to the created CM client instance that can be passed to
+///    other functions. It must be destroyed with @ref tsc_cm_client_destroy
+///    after use. On failure, `nullptr` is returned, and @p res receives the
+///    error information.
+[[gnu::TSC_API, gnu::nonnull(1), gnu::access(none, 2),
+  gnu::access(write_only, 3),
+  clang::ownership_returns(
+      tsc_cm_client)]] TSC_MALLOC_ATTR(tsc_cm_client_destroy)
+    tsc_cm_client *_Nullable tsc_cm_client_create(tsc_lib_ctx *_Nonnull lib,
+                                                  void *_Nullable user_data,
+                                                  tsc_res *_Nullable res);
 
 /// Set new user data pointer for specified CM client instance.
 ///
-/// @param [in, out] client
+/// @param client
 ///    Pointer to the CM client instance to set user data for.
 /// @param user_data
 ///    New user data pointer.
-[[gnu::TSC_API, gnu::notrow, gnu::nonnull(1), gnu::access(read_write, 1),
-  gnu::access(none, 2)]]
-void tek_sc_cm_set_user_data(tek_sc_cm_client *_Nonnull client,
-                             void *_Nullable user_data);
+[[gnu::TSC_API, gnu::nothrow, gnu::nonnull(1), gnu::access(none, 2)]]
+void tsc_cm_set_user_data(tsc_cm_client *_Nonnull client,
+                          void *_Nullable user_data);
 
-//===--- Connect/disconnect -----------------------------------------------===//
-
-/// Initiate WebSocket connection of CM client instance to a server.
-/// If CM server list is not present in the cache, this function will also
-///    fetch it from Steam Web API. Fetching is a blocking operation, but you
-///    may specify its timeout via @p fetch_timeout_ms.
+/// Set or unset a callback function for specified event.
 ///
-/// @param [in, out] client
-///    Pointer to the CM client instance to connect.
-/// @param connection_cb
-///    Pointer to the function that will be called when connection attempt
-///    succeeds or errors. `data` will point to a @ref tsc_res indicating
-///    the result.
-/// @param fetch_timeout_ms
-///    Timeout for fetching the server list, in milliseconds.
-/// @param disconnection_cb
-///    Pointer to the function that will be called after disconnection from the
-///    server. `data` will point to a @ref tsc_res indicating the
-///    disconnection reason.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 4), gnu::access(read_write, 1),
-  clang::callback(connection_cb, __, __, __)]]
-void tek_sc_cm_connect(tek_sc_cm_client *_Nonnull client,
-                       tek_sc_cm_callback_func *_Nonnull connection_cb,
-                       long fetch_timeout_ms,
-                       tek_sc_cm_callback_func *_Nonnull disconnection_cb);
-
-/// Initiate disconnection of CM client instance from the server.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance to disconnect.
-[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_write, 1)]]
-void tek_sc_cm_disconnect(tek_sc_cm_client *_Nonnull client);
-
-//===--- Authentication ---------------------------------------------------===//
-
-/// Parse Steam authentication token.
-///
-/// @param [in] token
-///    Steam authentication token, as a null-terminated UTF-8 string.
-/// @return A @ref tek_sc_cm_auth_token_info containing parsed token
-///    information. If parsing fails due to invalid data in @p token, all its
-///    fileds will be zeroed.
-[[gnu::TSC_API, gnu::nonnull(1), gnu::access(read_only, 1),
-  gnu::null_terminated_string_arg(1)]]
-tek_sc_cm_auth_token_info
-tek_sc_cm_parse_auth_token(const char *_Nonnull token);
-
-/// Start credentials-based Steam authentication session.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance to authenticate with.
-/// @param [in] device_name
-///    User-friendly device name to send to Steam, as a null-terminated UTF-8
-///    string. This name will be displayed in the list of authorized devices in
-///    the Steam mobile app.
-/// @param [in] account_name
-///    Steam account name (login), as a null-terminated UTF-8 string.
-/// @param [in] password
-///    Steam account password, as a null-terminated UTF-8 string. It will be
-///    encrypted with an RSA public key before being sent to the server over WSS
-///    connection, which is also encrypted via TLS.
+/// @param client
+///    Pointer to the CM client instance to (un)set the callback function for.
+/// @param type
+///    Type of the event to (un)set the callback function for.
 /// @param cb
-///    Pointer to the function that will be called when authentication session
-///    ends or changes its status. `data` will point to a
-///    @ref tek_sc_cm_data_auth_polling.
-/// @param timeout_ms
-///    Timeout for the initial message response, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3, 4, 5), gnu::access(read_write, 1),
-  gnu::access(read_only, 2), gnu::access(read_only, 3),
-  gnu::access(read_only, 4), gnu::null_terminated_string_arg(2),
-  gnu::null_terminated_string_arg(3), gnu::null_terminated_string_arg(4),
-  clang::callback(cb, __, __, __)]]
-void tek_sc_cm_auth_credentials(tek_sc_cm_client *_Nonnull client,
-                                const char *_Nonnull device_name,
-                                const char *_Nonnull account_name,
-                                const char *_Nonnull password,
-                                tek_sc_cm_callback_func *_Nonnull cb,
-                                long timeout_ms);
+///    Pointer to the callback function to set for the event. `nullptr` unsets
+///    the callback.
+[[gnu::TSC_API, gnu::nothrow, gnu::nonnull(1)]]
+void tsc_cm_set_ev_cb(tsc_cm_client *_Nonnull client, tsc_cm_ev_type type,
+                      tsc_cm_ev_cb *_Nullable cb);
 
-/// Start QR code-based Steam authentication session.
+/// Submit a request to CM client.
 ///
-/// @param [in, out] client
-///    Pointer to the CM client instance to authenticate with.
-/// @param [in] device_name
-///    User-friendly device name to send to Steam, as a null-terminated UTF-8
-///    string. This name will be displayed in the list of authorized devices in
-///    the Steam mobile app.
-/// @param cb
-///    Pointer to the function that will be called when authentication session
-///    ends or changes its status. `data` will point to a
-///    @ref tek_sc_cm_data_auth_polling.
-/// @param timeout_ms
-///    Timeout for the initial message response, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
-  clang::callback(cb, __, __, __)]]
-void tek_sc_cm_auth_qr(tek_sc_cm_client *_Nonnull client,
-                       const char *_Nonnull device_name,
-                       tek_sc_cm_callback_func *_Nonnull cb, long timeout_ms);
+/// @param client
+///    Pointer to the CM client instance to submit request to.
+/// @param [in, out] req
+///    Pointer to the request structure to submit. It must remain valid until
+///    its last completion callback is fired. The actual type of the structure
+///    must correspond to `type` specified in it.
+[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 2)]]
+void tsc_cm_req(tsc_cm_client *_Nonnull client, tsc_cm_req_base *_Nonnull req);
 
 /// Submit Steam Guard code for current authentication session.
 ///
-/// @param [in, out] client
+/// @param client
 ///    Pointer to the CM client instance running authentication session.
 /// @param code_type
-///    Steam Guard confirmation type that the code belongs to.
+///    Type of the Steam Guard confirmation code being submitted.
 /// @param [in] code
 ///    Steam Guard code to submit, as a null-terminated UTF-8 string.
-/// @return A @ref tsc_res indicating the result of message send operation.
-[[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
-  gnu::access(read_only, 3), gnu::null_terminated_string_arg(3)]]
-tsc_res tek_sc_cm_auth_submit_code(tek_sc_cm_client *_Nonnull client,
-                                   tek_sc_cm_auth_confirmation_type code_type,
-                                   const char *_Nonnull code);
+/// @param [out] err
+///    Optional address of variable that receives the error if operation fails.
+/// @return Value indicating whether the operation succeeded.
+[[gnu::TSC_API, gnu::nonnull(1, 3), gnu::null_terminated_string_arg(3),
+  gnu::access(write_only, 4)]]
+bool tsc_cm_auth_submit_code(tsc_cm_client *_Nonnull client,
+                             tsc_cm_auth_confirm_type code_type,
+                             const char *_Nonnull code, tsc_res *_Nullable err);
 
-/// Attempt to renew Steam authentication token. If the token is renewed, new
-///    one is returned, and @p token is invalidated. Steam may choose not to
-///    renew the token, in that case it will not return a new token, and the old
-///    one will stay valid.
+/// Request disconnection of CM client from the server.
 ///
-/// @param [in, out] client
-///    Pointer to the CM client instance to send request from.
-/// @param [in] token
-///    Steam authentication token to renew, as a null-terminated UTF-8 string.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will point to a
-///    @ref tek_sc_cm_data_renew_roken.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
-  clang::callback(cb, __, __, __)]]
-void tek_sc_cm_auth_renew_token(tek_sc_cm_client *_Nonnull client,
-                                const char *_Nonnull token,
-                                tek_sc_cm_callback_func *_Nonnull cb,
-                                long timeout_ms);
-
-/// Get encrypted ticket for an application.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in, out] data
-///    Pointer to the request/response data.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_enc_app_ticket(tek_sc_cm_client *_Nonnull client,
-                                  tek_sc_cm_data_enc_app_ticket *_Nonnull data,
-                                  tek_sc_cm_callback_func *_Nonnull cb,
-                                  long timeout_ms);
-
-//===--- Sign-in ----------------------------------------------------------===//
-
-/// Sign into a Steam account.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance to sign in
-/// @param [in] token
-///    Steam authentication token, as a null-terminated UTF-8 string.
-/// @param cb
-///    Pointer to the function that will be called when sign-in succeeds or
-///    times out. `data` will point to a @ref tsc_res indicating the result
-///    of the sign-in attempt.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_only, 2), gnu::null_terminated_string_arg(2),
-  clang::callback(cb, __, __, __)]]
-void tek_sc_cm_sign_in(tek_sc_cm_client *_Nonnull client,
-                       const char *_Nonnull token,
-                       tek_sc_cm_callback_func *_Nonnull cb, long timeout_ms);
-
-/// Sign into anonymous Steam account.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance to sign in.
-/// @param cb
-///    Pointer to the function that will be called when sign-in succeeds or
-///    times out. `data` will point to a @ref tsc_res indicating the result
-///    of the sign-in attempt.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
-  clang::callback(cb, __, __, __)]]
-void tek_sc_cm_sign_in_anon(tek_sc_cm_client *_Nonnull client,
-                            tek_sc_cm_callback_func *_Nonnull cb,
-                            long timeout_ms);
-
-//===--- PICS -------------------------------------------------------------===//
-
-/// Get licenses for current Steam account.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance to get licenses for.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will point to a @ref tek_sc_cm_data_lics.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
-  clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_licenses(tek_sc_cm_client *_Nonnull client,
-                            tek_sc_cm_callback_func *_Nonnull cb,
-                            long timeout_ms);
-
-/// Request PICS access tokens for specified products.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in, out] data
-///    Pointer to the request/response data. On request, `id` field of the
-///    entries will be used, on successful response the `result` and
-///    `access_token` fields will be set.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_access_token(tek_sc_cm_client *_Nonnull client,
-                                tek_sc_cm_data_pics *_Nonnull data,
-                                tek_sc_cm_callback_func *_Nonnull cb,
-                                long timeout_ms);
-
-/// Request information for specified products via PICS.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in, out] data
-///    Pointer to the request/response data. On request, `id` and `access_token`
-///    fields of the entries will be used, on successful response the remaining
-///    fields will be set.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message(s), in milliseconds. For response info
-///    buffers that have to be downloaded over HTTP, the `timeout_ms` specified
-///    in @p data applies on top of this one.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_product_info(tek_sc_cm_client *_Nonnull client,
-                                tek_sc_cm_data_pics *_Nonnull data,
-                                tek_sc_cm_callback_func *_Nonnull cb,
-                                long timeout_ms);
-
-/// Request the list of applications that have had changes since specified
-///    changenumber via PICS.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param changenumber
-///    Current changenumber to get changes since.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will point to a
-///    @ref tek_sc_cm_data_pics_changes.
-/// @param timeout_ms
-///    Timeout for the response message(s), in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 3), gnu::access(read_write, 1),
-  clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_changes(tek_sc_cm_client *_Nonnull client,
-                           uint32_t changenumber,
-                           tek_sc_cm_callback_func *_Nonnull cb,
-                           long timeout_ms);
-
-//===--- SteamPipe --------------------------------------------------------===//
-
-/// Get CDN auth token for specified SteamPipe server.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in, out] data
-///    Pointer to the request/response data.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_cdn_auth_token(tek_sc_cm_client *_Nonnull client,
-                                  tek_sc_cm_data_cdn_auth_token *_Nonnull data,
-                                  tek_sc_cm_callback_func *_Nonnull cb,
-                                  long timeout_ms);
-
-/// Get AES-256 decryption key for specified depot.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in, out] data
-///    Pointer to the request/response data.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_depot_key(tek_sc_cm_client *_Nonnull client,
-                             tek_sc_cm_data_depot_key *_Nonnull data,
-                             tek_sc_cm_callback_func *_Nonnull cb,
-                             long timeout_ms);
-
-/// Get patch information for specified manifests.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in] item_id
-///    Pointer to the ID of the item that the manifests belong to.
-/// @param source_manifest_id
-///    ID of the source manifest for patching.
-/// @param target_manifest_id
-///    ID of the target manifest for patching.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will point to a
-///    @ref tek_sc_cm_data_dp_info.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 5), gnu::access(read_write, 1),
-  gnu::access(read_only, 2), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_dp_info(tek_sc_cm_client *_Nonnull client,
-                           const tsc_item_id *_Nonnull item_id,
-                           uint64_t source_manifest_id,
-                           uint64_t target_manifest_id,
-                           tek_sc_cm_callback_func *_Nonnull cb,
-                           long timeout_ms);
-
-/// Get request code for specified manifest.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in, out] data
-///    Pointer to the request/response data.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_mrc(tek_sc_cm_client *_Nonnull client,
-                       tek_sc_cm_data_mrc *_Nonnull data,
-                       tek_sc_cm_callback_func *_Nonnull cb, long timeout_ms);
-
-/// Get request code for specified manifest in specified branch.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in, out] data
-///    Pointer to the request/response data.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-/// @param [in] branch
-///    Name of the branch that the manifest belongs to, as a null-terminated
-///    UTF-8 string.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3, 5), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), gnu::access(read_only, 5),
-  gnu::null_terminated_string_arg(5), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_mrc_branch(tek_sc_cm_client *_Nonnull client,
-                              tek_sc_cm_data_mrc *_Nonnull data,
-                              tek_sc_cm_callback_func *_Nonnull cb,
-                              long timeout_ms, const char *_Nonnull branch);
-
-/// Get SteamPipe server list.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will point to a
-///    @ref tek_sc_cm_data_sp_servers.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2), gnu::access(read_write, 1),
-  clang::callback(cb, __, __, __)]]
-void tek_sc_cm_get_sp_servers(tek_sc_cm_client *_Nonnull client,
-                              tek_sc_cm_callback_func *_Nonnull cb,
-                              long timeout_ms);
-
-//===--- Steam Workshop ---------------------------------------------------===//
-
-/// Request details for specified Steam Workshop items.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the request.
-/// @param [in, out] data
-///    Pointer to the request/response data. On request, `id` field of the
-///    details entries will be used, on successful response the remaining fields
-///    will be set.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 3), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_ws_get_details(tek_sc_cm_client *_Nonnull client,
-                              tek_sc_cm_data_ws *_Nonnull data,
-                              tek_sc_cm_callback_func *_Nonnull cb,
-                              long timeout_ms);
-
-/// Query Steam Workshop items.
-///
-/// @param [in, out] client
-///    Pointer to the CM client instance that will perform the query.
-/// @param [in, out] data
-///    Pointer to the request/response data. `details` must be a valid pointer
-///    to an array of at least `num_details` entries. On success, up to
-///    `num_details` entries in `details` will be written, the actual number of
-///    written entries will be stored in `num_returned_details`, and
-///    `total_items` will be set.
-/// @param app_id
-///    ID of the appplication to query items for.
-/// @param page
-///    Current page number to query, assuming pages contain `data->num_details`
-///    items each.
-/// @param [in] search_query
-///    If specified, a null-terminated UTF-8 search query text.
-/// @param cb
-///    Pointer to the function that will be called when the response is
-///    received or timed out. `data` will be @p data.
-/// @param timeout_ms
-///    Timeout for the response message, in milliseconds.
-[[gnu::TSC_API, gnu::nonnull(1, 2, 6), gnu::access(read_write, 1),
-  gnu::access(read_write, 2), gnu::access(read_only, 5),
-  gnu::null_terminated_string_arg(5), clang::callback(cb, __, __, __)]]
-void tek_sc_cm_ws_query_items(tek_sc_cm_client *_Nonnull client,
-                              tek_sc_cm_data_ws *_Nonnull data, uint32_t app_id,
-                              int page, const char *_Nullable search_query,
-                              tek_sc_cm_callback_func *_Nonnull cb,
-                              long timeout_ms);
+/// @param client
+///    Pointer to the CM client instance to submit disconnection request to.
+[[gnu::TSC_API, gnu::nonnull(1)]]
+void tsc_cm_disconnect(tsc_cm_client *_Nonnull client);
 
 #ifdef __cplusplus
 } // extern "C"

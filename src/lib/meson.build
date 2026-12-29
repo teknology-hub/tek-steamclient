@@ -1,17 +1,9 @@
 lib_src = files(
   'cache.c',
-  'cm_auth.cpp',
-  'cm_core.cpp',
-  'cm_pics.cpp',
-  'cm_sign_in.cpp',
-  'cm_steampipe.cpp',
-  'cm_workshop.cpp',
+  'ctx.c',
   'error_msgs.c',
-  'lib_ctx.cpp',
-  'utils.c',
-  'ws_conn.cpp'
+  'utils.c'
 )
-
 if is_linux
   lib_src += files('os_linux.c')
 elif is_windows
@@ -19,6 +11,7 @@ elif is_windows
 elif is_macos
   lib_src += files('os_macos.c')
 endif
+subdir('cm')
 if get_option('s3_client')
   lib_src += files('s3c.cpp')
 endif # get_option('s3_client')

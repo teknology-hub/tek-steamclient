@@ -108,7 +108,7 @@ if is_linux
       args: '-D_GNU_SOURCE', prefix: '#include <stdio.h>'),
     'TSCB_STATX': compiler.has_function('statx', args: '-D_GNU_SOURCE',
       prefix: '#include <sys/stat.h>'),
-    'TSCB_IO_URING': liburing_dep.found(),
+    'TSCB_IO_URING': liburing_valid and liburing_dep.found(),
   }
 endif # is_linux
 if mz_needed and mz_dep.name() == 'minizip-ng'
@@ -217,7 +217,7 @@ libtek_steamclient = library(
   darwin_versions: [f'@soversion@.0.0', meson.project_version().split('-')[0]],
   dependencies: lib_deps,
   gnu_symbol_visibility: 'hidden',
-  include_directories: common_includes,
+  include_directories: [common_includes, include_directories('src/lib')],
   install: true,
   soversion: soversion
 )

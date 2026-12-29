@@ -14,7 +14,7 @@
 //===----------------------------------------------------------------------===//
 #include "tek-steamclient/cache.h"
 
-#include "lib_ctx_accessors.h"
+#include "ctx.h" // IWYU pragma: keep
 #include "os.h"
 #include "tek-steamclient/base.h"
 
@@ -29,8 +29,8 @@ bool tsc_cache_dk_add(tsc_lib_ctx *lib, size_t n, const uint32_t *depot_ids,
                       const tsc_aes256_key *keys) {
   constexpr char query[] = "INSERT INTO dk (depot_id, key) VALUES (?, ?)";
   sqlite3_stmt *stmt;
-  if (sqlite3_prepare_v2(tsci_lib_get_cache(lib), query, sizeof query, &stmt,
-                         nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(lib->cache, query, sizeof query, &stmt, nullptr) !=
+      SQLITE_OK) {
     return false;
   }
   bool res = false;
@@ -57,15 +57,15 @@ finalize_stmt:
 }
 
 bool tsc_cache_dk_clear(tsc_lib_ctx *lib) {
-  return sqlite3_exec(tsci_lib_get_cache(lib), "DELETE FROM dk", nullptr,
-                      nullptr, nullptr) == SQLITE_OK;
+  return sqlite3_exec(lib->cache, "DELETE FROM dk", nullptr, nullptr,
+                      nullptr) == SQLITE_OK;
 }
 
 bool tsc_cache_dk_del(tsc_lib_ctx *lib, size_t n, const uint32_t *depot_ids) {
   constexpr char query[] = "DELETE FROM dk WHERE depot_id = ?";
   sqlite3_stmt *stmt;
-  if (sqlite3_prepare_v2(tsci_lib_get_cache(lib), query, sizeof query, &stmt,
-                         nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(lib->cache, query, sizeof query, &stmt, nullptr) !=
+      SQLITE_OK) {
     return false;
   }
   bool res = false;
@@ -90,8 +90,8 @@ bool tsc_cache_dk_get(tsc_lib_ctx *lib, uint32_t depot_id,
                       tsc_aes256_key *key) {
   constexpr char query[] = "SELECT key FROM dk WHERE depot_id = ?";
   sqlite3_stmt *stmt;
-  if (sqlite3_prepare_v2(tsci_lib_get_cache(lib), query, sizeof query, &stmt,
-                         nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(lib->cache, query, sizeof query, &stmt, nullptr) !=
+      SQLITE_OK) {
     return false;
   }
   bool res = false;
@@ -112,12 +112,12 @@ bool tsc_cache_dk_get_n(tsc_lib_ctx *lib, tsc_cache_dk_ptrs *ptrs) {
   sqlite3_stmt *stmt;
   bool res = false;
   if (ptrs->n == SIZE_MAX) {
-    auto const ftx = tsci_lib_get_cache_ftx(lib);
+    auto const ftx = &lib->cache_ftx;
     while (!atomic_compare_exchange_strong_explicit(
         ftx, &(uint32_t){0}, 1, memory_order_acquire, memory_order_relaxed)) {
       tsci_os_futex_wait(ftx, 1, 5000);
     }
-    auto const cache = tsci_lib_get_cache(lib);
+    auto const cache = lib->cache;
     if (sqlite3_exec(cache, "BEGIN", nullptr, nullptr, nullptr) != SQLITE_OK) {
       goto release_ftx;
     }
@@ -187,8 +187,8 @@ bool tsc_cache_dk_get_n(tsc_lib_ctx *lib, tsc_cache_dk_ptrs *ptrs) {
     tsci_os_futex_wake(ftx);
   } else { // if (ptrs->n == SIZE_MAX)
     constexpr char query[] = "SELECT key FROM dk WHERE depot_id = ?";
-    if (sqlite3_prepare_v2(tsci_lib_get_cache(lib), query, sizeof query, &stmt,
-                           nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(lib->cache, query, sizeof query, &stmt, nullptr) !=
+        SQLITE_OK) {
       return false;
     }
     for (size_t i = 0; i < ptrs->n; ++i) {
@@ -222,8 +222,8 @@ bool tsc_cache_pat_add(tsc_lib_ctx *lib, size_t n, const uint32_t *app_ids,
                        const uint64_t *tokens) {
   constexpr char query[] = "INSERT INTO pat (app_id, token) VALUES (?, ?)";
   sqlite3_stmt *stmt;
-  if (sqlite3_prepare_v2(tsci_lib_get_cache(lib), query, sizeof query, &stmt,
-                         nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(lib->cache, query, sizeof query, &stmt, nullptr) !=
+      SQLITE_OK) {
     return false;
   }
   bool res = false;
@@ -249,15 +249,15 @@ finalize_stmt:
 }
 
 bool tsc_cache_pat_clear(tsc_lib_ctx *lib) {
-  return sqlite3_exec(tsci_lib_get_cache(lib), "DELETE FROM pat", nullptr,
-                      nullptr, nullptr) == SQLITE_OK;
+  return sqlite3_exec(lib->cache, "DELETE FROM pat", nullptr, nullptr,
+                      nullptr) == SQLITE_OK;
 }
 
 bool tsc_cache_pat_del(tsc_lib_ctx *lib, size_t n, const uint32_t *app_ids) {
   constexpr char query[] = "DELETE FROM pat WHERE app_id = ?";
   sqlite3_stmt *stmt;
-  if (sqlite3_prepare_v2(tsci_lib_get_cache(lib), query, sizeof query, &stmt,
-                         nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(lib->cache, query, sizeof query, &stmt, nullptr) !=
+      SQLITE_OK) {
     return false;
   }
   bool res = false;
@@ -281,8 +281,8 @@ finalize_stmt:
 bool tsc_cache_pat_get(tsc_lib_ctx *lib, uint32_t app_id, uint64_t *token) {
   constexpr char query[] = "SELECT token FROM pat WHERE app_id = ?";
   sqlite3_stmt *stmt;
-  if (sqlite3_prepare_v2(tsci_lib_get_cache(lib), query, sizeof query, &stmt,
-                         nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(lib->cache, query, sizeof query, &stmt, nullptr) !=
+      SQLITE_OK) {
     return false;
   }
   bool res = false;
@@ -303,12 +303,12 @@ bool tsc_cache_pat_get_n(tsc_lib_ctx *lib, tsc_cache_pat_ptrs *ptrs) {
   sqlite3_stmt *stmt;
   bool res = false;
   if (ptrs->n == SIZE_MAX) {
-    auto const ftx = tsci_lib_get_cache_ftx(lib);
+    auto const ftx = &lib->cache_ftx;
     while (!atomic_compare_exchange_strong_explicit(
         ftx, &(uint32_t){0}, 1, memory_order_acquire, memory_order_relaxed)) {
       tsci_os_futex_wait(ftx, 1, 5000);
     }
-    auto const cache = tsci_lib_get_cache(lib);
+    auto const cache = lib->cache;
     if (sqlite3_exec(cache, "BEGIN", nullptr, nullptr, nullptr) != SQLITE_OK) {
       goto release_ftx;
     }
@@ -378,8 +378,8 @@ bool tsc_cache_pat_get_n(tsc_lib_ctx *lib, tsc_cache_pat_ptrs *ptrs) {
     tsci_os_futex_wake(ftx);
   } else { // if (ptrs->n == SIZE_MAX)
     constexpr char query[] = "SELECT token FROM pat WHERE app_id = ?";
-    if (sqlite3_prepare_v2(tsci_lib_get_cache(lib), query, sizeof query, &stmt,
-                           nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(lib->cache, query, sizeof query, &stmt, nullptr) !=
+        SQLITE_OK) {
       return false;
     }
     for (size_t i = 0; i < ptrs->n; ++i) {

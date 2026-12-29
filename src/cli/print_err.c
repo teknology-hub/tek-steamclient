@@ -70,7 +70,7 @@ static void tscp_print_err(const tsc_res *res) {
     fprintf(stderr, tsc_gettext("  curl-easy error core: (%u) %s\n"),
             res->curle.errc, msgs.errc);
     if (res->curle.http_status) {
-      fprintf(stderr, tsc_gettext("  HTTP status code: %s\n"), res->ws.srv_url);
+      fprintf(stderr, tsc_gettext("  HTTP status code: %d\n"), res->curle.http_status);
     }
     if (res->curle.url) {
       fprintf(stderr, tsc_gettext("  URL: %s\n"), res->curle.url);

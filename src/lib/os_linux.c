@@ -14,7 +14,7 @@
 //===----------------------------------------------------------------------===//
 #include "os.h"
 
-#include "common/error.h"
+#include "common/mkres.h"
 #include "config.h" // IWYU pragma: keep
 #include "tek-steamclient/content.h"
 #include "tek-steamclient/os.h"
