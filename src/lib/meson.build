@@ -1,8 +1,7 @@
 lib_src = files(
   'cache.c',
   'ctx.c',
-  'error_msgs.c',
-  'utils.c'
+  'error_msgs.c'
 )
 if is_linux
   lib_src += files('os_linux.c')

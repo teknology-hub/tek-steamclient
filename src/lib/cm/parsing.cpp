@@ -23,8 +23,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
-#include <openssl/evp.h>
 #include <simdjson.h>
+#include <sodium/utils.h>
 #include <span>
 #include <string>
 #include <string_view>
@@ -90,7 +90,7 @@ tsc_cm_srv_list tsci_cm_parse_srv_list(const void *buf, size_t size,
       return {};
     }
     const auto colon_pos{endpoint.find(':')};
-    if (colon_pos == std::string_view::npos || !colon_pos) {
+    if (colon_pos == endpoint.npos || !colon_pos) {
       err(TSC_STATUS_invalid_data);
       return {};
     }
@@ -148,36 +148,34 @@ tsc_cm_srv_list tsci_cm_parse_srv_list(const void *buf, size_t size,
 
 bool tsc_cm_parse_auth_token(const char *token, tsc_cm_auth_token_info *info) {
   std::string_view view{token};
-  // The token should contain 3 base64 strings separated by a dot, we need the
-  //    second one
-  if (std::ranges::count(view, '.') != 2) {
+  // The token should contain 3 base64url strings separated by a dot, we need
+  //    the second one
+  const auto d1_pos{view.find('.')};
+  if (d1_pos == view.npos) {
     return false;
   }
-  view = view.substr(view.find('.') + 1);
-  std::string str{view.substr(0, view.find('.'))};
-  // Those base64 strings are not padded
-  int num_padding{};
-  switch (str.length() % 4) {
-  case 1:
-    str.resize(str.length() - 1);
-    break;
-  case 2:
-    str += std::string_view{"=="};
-    num_padding = 2;
-    break;
-  case 3:
-    str += '=';
-    num_padding = 1;
-    break;
-  }
-  int res{EVP_DecodeBlock(reinterpret_cast<unsigned char *>(str.data()),
-                          reinterpret_cast<const unsigned char *>(str.data()),
-                          str.length()) -
-          num_padding};
-  if (res <= 0) {
+  const auto d2_pos{view.find('.', d1_pos + 1)};
+  if (d2_pos == view.npos) {
     return false;
   }
-  str.resize(res);
+  view = view.substr(d1_pos + 1, d2_pos - d1_pos - 1);
+  auto json_len{view.length() / 4 * 3};
+  if (const auto mod{view.length() % 4}; mod) {
+    json_len += mod - 1;
+  }
+  std::string str;
+  str.resize_and_overwrite(json_len + SIMDJSON_PADDING, [&view, json_len](
+                                                            auto buf, auto) {
+    std::size_t len;
+    return sodium_base642bin(reinterpret_cast<unsigned char *>(buf), json_len,
+                             view.data(), view.length(), nullptr, &len, nullptr,
+                             sodium_base64_VARIANT_URLSAFE_NO_PADDING)
+               ? 0
+               : len;
+  });
+  if (str.empty()) {
+    return false;
+  }
   ondemand::parser parser;
   ondemand::document doc;
   if (parser.iterate(str).get(doc)) {

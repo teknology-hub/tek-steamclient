@@ -24,6 +24,7 @@ REQUIRED_USE="
 
 COMMON_DEPEND="
 	dev-db/sqlite
+	dev-libs/libsodium
 	dev-libs/libuv
 	dev-libs/openssl
 	dev-libs/protobuf:=[protobuf(+)]

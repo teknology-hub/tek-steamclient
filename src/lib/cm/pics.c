@@ -19,8 +19,8 @@
 #include "tek-steamclient/base.h"
 #include "tek-steamclient/cm.h"
 #include "tek-steamclient/res.h"
-#include "utils.h"
 
+#include <sodium/utils.h>
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -86,8 +86,8 @@ static void tscp_cm_pics_download_pi(tsc_cm_client *_Nonnull client,
       ent->entry->result = tsc_mkres_status(TSC_STATUS_curle_init);
       continue;
     }
-    char sha_str[40];
-    tsci_u_sha1_to_str(ent->sha, sha_str);
+    char sha_str[41];
+    sodium_bin2hex(sha_str, sizeof sha_str, ent->sha, sizeof ent->sha);
     char url[256];
     snprintf(url, sizeof url, "http://%s/appinfo/%u/sha/%s.txt.gz",
              res->http_host, ent->entry->id, sha_str);

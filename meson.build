@@ -136,6 +136,7 @@ endif # zlib_dep.name() == 'zlib'
 lib_deps = [
   dependency('libcrypto'),
   dependency('libcurl'),
+  dependency('libsodium'),
   dependency('libuv'),
   dependency('protobuf-lite'),
   dependency('simdjson'),

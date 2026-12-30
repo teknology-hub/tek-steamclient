@@ -19,8 +19,9 @@ Here's the list of libraries that tek-steamclient depends on:
 
 |Library|Usage|
 |-|-|
-|libcrypto from [OpenSSL](https://www.openssl.org)|AES-256 CBC and ECB decryption, SHA-1 hashing, RSA encryption, base64 encoding and decoding|
+|libcrypto from [OpenSSL](https://www.openssl.org)|AES-256 CBC and ECB decryption, SHA-1 hashing, RSA encryption, base64 encoding|
 |[libcurl](https://curl.se)|HTTP(S) downloads and WebSocket connections|
+|[libsodium](https://libsodium.org)|base64url decoding, binary to hex encoding|
 |[libuv](https://libuv.org)|Event loop for CM client's WebSocket connections|
 |protobuf-lite from [Protobuf](https://protobuf.dev)|Serialization and deserialization of Protobuf messages used by Steam|
 |[simdjson](https://simdjson.org)|JSON parsing|

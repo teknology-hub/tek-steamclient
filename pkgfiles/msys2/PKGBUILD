@@ -16,6 +16,7 @@ license=("GPL-3.0-or-later")
 depends=(
   "${MINGW_PACKAGE_PREFIX}-curl"
   "${MINGW_PACKAGE_PREFIX}-gettext-runtime"
+  "${MINGW_PACKAGE_PREFIX}-libsodium"
   "${MINGW_PACKAGE_PREFIX}-libuv"
   "${MINGW_PACKAGE_PREFIX}-minizip-ng"
   "${MINGW_PACKAGE_PREFIX}-openssl"
