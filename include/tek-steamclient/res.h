@@ -257,6 +257,8 @@ enum tsc_status {
   TSC_STATUS_s3c_ws_timeout,
   /// SHA-1 hashing failure.
   TSC_STATUS_sha,
+  /// sodium_init() failed.
+  TSC_STATUS_sodium_init,
   /// Failed to download a chunk from SteamPipe.
   TSC_STATUS_sp_chunk,
   /// Failed to decode a chunk.

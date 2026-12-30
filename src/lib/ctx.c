@@ -23,6 +23,7 @@
 
 #include <curl/curl.h>
 #include <pthread.h>
+#include <sodium/core.h>
 #include <sqlite3.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -48,8 +49,10 @@ void tsci_lib_destroy(tsc_lib_ctx *lib) {
 const char *tsc_version(void) { return TSC_VERSION; }
 
 void tsc_lib_destroy(tsc_lib_ctx *lib) {
-  if (atomic_fetch_sub_explicit(&lib->ref_count, 1, memory_order_relaxed) == 3) {
-    atomic_store_explicit(&lib->state, TSCI_LOOP_STATE_stopped, memory_order_relaxed);
+  if (atomic_fetch_sub_explicit(&lib->ref_count, 1, memory_order_relaxed) ==
+      3) {
+    atomic_store_explicit(&lib->state, TSCI_LOOP_STATE_stopped,
+                          memory_order_relaxed);
     uv_async_send(&lib->loop_async);
   }
   if (lib->loop_thread) {
@@ -58,6 +61,12 @@ void tsc_lib_destroy(tsc_lib_ctx *lib) {
 }
 
 tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
+  if (sodium_init() < 0) {
+    if (res) {
+      *res = tsc_mkres_status(TSC_STATUS_sodium_init);
+    }
+    return nullptr;
+  }
   tsc_lib_ctx *const lib = calloc(1, sizeof *lib);
   if (!lib) {
     if (res) {
@@ -78,10 +87,10 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
       goto free_lib;
     }
     const int cache_dir_len = tsci_os_pstr_strlen(cache_dir_path);
-    constexpr char cache_file_rel_path[] =
-        TSCI_OS_PATH_SEP_CHAR_STR "tek-steamclient" TSCI_OS_PATH_SEP_CHAR_STR
-                                  "cache.sqlite3";
-    char *const cache_file_path = malloc(cache_dir_len + sizeof cache_file_rel_path);
+    constexpr char cache_file_rel_path[] = TSCI_OS_PATH_SEP_CHAR_STR
+        "tek-steamclient" TSCI_OS_PATH_SEP_CHAR_STR "cache.sqlite3";
+    char *const cache_file_path =
+        malloc(cache_dir_len + sizeof cache_file_rel_path);
     if (!cache_file_path) {
       if (res) {
         *res = tsc_mkres_status(TSC_STATUS_mem_alloc);
@@ -89,11 +98,12 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
       goto free_cdp;
     }
     tsci_os_pstr_to_str(cache_dir_path, cache_file_path);
-    memcpy(&cache_file_path[cache_dir_len], cache_file_rel_path, sizeof cache_file_rel_path);
+    memcpy(&cache_file_path[cache_dir_len], cache_file_rel_path,
+           sizeof cache_file_rel_path);
     // Open the database connection
-    int sqlite_res = sqlite3_open_v2(
-            cache_file_path, &lib->cache,
-            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+    int sqlite_res =
+        sqlite3_open_v2(cache_file_path, &lib->cache,
+                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
     if (sqlite_res != SQLITE_OK) {
       if (lib->cache) {
         sqlite3_close_v2(lib->cache);
@@ -101,7 +111,8 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
       }
       if (sqlite_res != SQLITE_CANTOPEN) {
         if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_open, sqlite_res, cache_file_path);
+          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_open, sqlite_res,
+                                  cache_file_path);
         }
         goto free_cfp;
       }
@@ -110,7 +121,9 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
       auto const cache_dir = tsci_os_dir_create(cache_dir_path);
       if (cache_dir == TSCI_OS_INVALID_HANDLE) {
         if (res) {
-          *res = tsc_mkres_os(TSC_STATUS_cache_dir_open, tsci_os_get_last_error(), TSC_IO_TYPE_open, cache_dir_path);
+          *res =
+              tsc_mkres_os(TSC_STATUS_cache_dir_open, tsci_os_get_last_error(),
+                           TSC_IO_TYPE_open, cache_dir_path);
         }
         goto free_cfp;
       }
@@ -120,12 +133,14 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
         if (res) {
           auto const errc = tsci_os_get_last_error();
           auto const cache_dir_len = TSCI_OS_STRLEN(cache_dir_path);
-          tsc_os_char *const path_buf = malloc(cache_dir_len * sizeof *cache_dir_path + sizeof tsc_name);
+          tsc_os_char *const path_buf =
+              malloc(cache_dir_len * sizeof *cache_dir_path + sizeof tsc_name);
           if (path_buf) {
             memcpy(path_buf, cache_dir_path, cache_dir_len);
             memcpy(&path_buf[cache_dir_len], tsc_name, sizeof tsc_name);
           }
-          *res = tsc_mkres_os(TSC_STATUS_cache_dir_open, errc, TSC_IO_TYPE_open, path_buf);
+          *res = tsc_mkres_os(TSC_STATUS_cache_dir_open, errc, TSC_IO_TYPE_open,
+                              path_buf);
           if (path_buf) {
             free(path_buf);
           }
@@ -137,15 +152,16 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
       tsci_os_close_handle(tsc_subdir);
       free(cache_dir_path);
       // Try opening the database connection again
-      sqlite_res = sqlite3_open_v2(
-            cache_file_path, &lib->cache,
-            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+      sqlite_res =
+          sqlite3_open_v2(cache_file_path, &lib->cache,
+                          SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
       if (sqlite_res != SQLITE_OK) {
         if (lib->cache) {
           sqlite3_close_v2(lib->cache);
         }
         if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_open, sqlite_res, cache_file_path);
+          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_open, sqlite_res,
+                                  cache_file_path);
         }
         free(cache_file_path);
         goto free_lib;
@@ -162,8 +178,8 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
     }
   } // if (cache) else
   auto const db = lib->cache;
-  int sqlite_res = sqlite3_exec(db, "PRAGMA foreign_keys = ON", nullptr,
-                                  nullptr, nullptr);
+  int sqlite_res =
+      sqlite3_exec(db, "PRAGMA foreign_keys = ON", nullptr, nullptr, nullptr);
   if (sqlite_res != SQLITE_OK) {
     if (res) {
       *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_pragma, sqlite_res, nullptr);
@@ -172,8 +188,7 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
   }
   sqlite3_stmt *stmt;
   constexpr char query1[] = "PRAGMA user_version";
-  sqlite_res = sqlite3_prepare_v2(db, query1, sizeof query1,
-                                  &stmt, nullptr);
+  sqlite_res = sqlite3_prepare_v2(db, query1, sizeof query1, &stmt, nullptr);
   if (sqlite_res != SQLITE_OK) {
     if (res) {
       *res = tsc_mkres_sqlite(TSC_STATUS_cache_ver_query, sqlite_res, nullptr);
@@ -183,25 +198,26 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
   int db_ver;
   sqlite_res = sqlite3_step(stmt);
   switch (sqlite_res) {
-    case SQLITE_ROW:
-      db_ver = sqlite3_column_int(stmt, 0);
-      break;
-    case SQLITE_DONE:
-      db_ver = 0;
-      break;
-    default:
-      sqlite3_finalize(stmt);
-      if (res) {
-        *res = tsc_mkres_sqlite(TSC_STATUS_cache_ver_query, sqlite_res, nullptr);
-      }
-      goto close_db;
+  case SQLITE_ROW:
+    db_ver = sqlite3_column_int(stmt, 0);
+    break;
+  case SQLITE_DONE:
+    db_ver = 0;
+    break;
+  default:
+    sqlite3_finalize(stmt);
+    if (res) {
+      *res = tsc_mkres_sqlite(TSC_STATUS_cache_ver_query, sqlite_res, nullptr);
+    }
+    goto close_db;
   }
   sqlite3_finalize(stmt);
   if (db_ver != tscp_db_ver_current) {
     sqlite_res = sqlite3_exec(db, "BEGIN", nullptr, nullptr, nullptr);
     if (sqlite_res != SQLITE_OK) {
       if (res) {
-        *res = tsc_mkres_sqlite(TSC_STATUS_cache_trans_begin, sqlite_res, nullptr);
+        *res =
+            tsc_mkres_sqlite(TSC_STATUS_cache_trans_begin, sqlite_res, nullptr);
       }
       goto close_db;
     }
@@ -211,12 +227,13 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
       ll_ent *_Nullable next;
       char *_Nonnull name;
     };
-    constexpr char query2[] = "SELECT tbl_name FROM sqlite_schema WHERE type = 'table'";
-    sqlite_res = sqlite3_prepare_v2(db, query2, sizeof query2,
-                                  &stmt, nullptr);
+    constexpr char query2[] =
+        "SELECT tbl_name FROM sqlite_schema WHERE type = 'table'";
+    sqlite_res = sqlite3_prepare_v2(db, query2, sizeof query2, &stmt, nullptr);
     if (sqlite_res != SQLITE_OK) {
       if (res) {
-        *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_names, sqlite_res, nullptr);
+        *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_names, sqlite_res,
+                                nullptr);
       }
       goto db_commit;
     }
@@ -236,8 +253,9 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
         sqlite3_finalize(stmt);
         goto db_commit;
       }
-      *ent = (ll_ent){.name = (char*)&ent[1]};
-      memcpy(ent->name, sqlite3_column_text(stmt, 0), sqlite3_column_bytes(stmt, 0) + 1);
+      *ent = (ll_ent){.name = (char *)&ent[1]};
+      memcpy(ent->name, sqlite3_column_text(stmt, 0),
+             sqlite3_column_bytes(stmt, 0) + 1);
       if (!tbls_head) {
         tbls_head = ent;
       }
@@ -256,7 +274,8 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
       sqlite_res = sqlite3_exec(db, query, nullptr, nullptr, nullptr);
       if (sqlite_res != SQLITE_OK) {
         if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_drop, sqlite_res, nullptr);
+          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_drop, sqlite_res,
+                                  nullptr);
         }
         while (tbls_head) {
           auto const next = tbls_head->next;
@@ -268,63 +287,80 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
     }
     // Create tables for current database schema version
     sqlite_res = sqlite3_exec(
-            db, "CREATE TABLE dk (depot_id INTEGER PRIMARY KEY, key BLOB NOT NULL)",
-            nullptr, nullptr, nullptr);
+        db, "CREATE TABLE dk (depot_id INTEGER PRIMARY KEY, key BLOB NOT NULL)",
+        nullptr, nullptr, nullptr);
     if (sqlite_res != SQLITE_OK) {
-        if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res, nullptr);
-        }
-        goto db_commit;
-    }
-    sqlite_res = sqlite3_exec(db, "CREATE TABLE pat (app_id INTEGER PRIMARY KEY, token INTEGER NOT NULL)",
-                                    nullptr, nullptr, nullptr);
-    if (sqlite_res != SQLITE_OK) {
-        if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res, nullptr);
-        }
-        goto db_commit;
-    }
-    sqlite_res = sqlite3_exec(db, "CREATE TABLE cm_srvs (hostname TEXT, port INTEGER, PRIMARY KEY (hostname, port))",
-                                    nullptr, nullptr, nullptr);
-    if (sqlite_res != SQLITE_OK) {
-        if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res, nullptr);
-        }
-        goto db_commit;
-    }
-#ifdef TSCB_S3C
-    sqlite_res = sqlite3_exec(db, "CREATE TABLE s3_srvs (id INTEGER PRIMARY KEY, url TEXT UNIQUE NOT NULL, timestamp INTEGER)",
-                         nullptr, nullptr, nullptr);
-    if (sqlite_res != SQLITE_OK) {
-        if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res, nullptr);
-        }
-        goto db_commit;
+      if (res) {
+        *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res,
+                                nullptr);
+      }
+      goto db_commit;
     }
     sqlite_res = sqlite3_exec(
-            db, "CREATE TABLE s3_entries (app_id INTEGER, depot_id INTEGER, srv_id INTEGER, PRIMARY KEY (app_id, depot_id, srv_id), FOREIGN KEY (srv_id) REFERENCES s3_srvs(id) ON DELETE CASCADE)",
-            nullptr, nullptr, nullptr);
+        db,
+        "CREATE TABLE pat (app_id INTEGER PRIMARY KEY, token INTEGER NOT NULL)",
+        nullptr, nullptr, nullptr);
     if (sqlite_res != SQLITE_OK) {
-        if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res, nullptr);
-        }
-        goto db_commit;
+      if (res) {
+        *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res,
+                                nullptr);
+      }
+      goto db_commit;
+    }
+    sqlite_res = sqlite3_exec(db,
+                              "CREATE TABLE cm_srvs (hostname TEXT, port "
+                              "INTEGER, PRIMARY KEY (hostname, port))",
+                              nullptr, nullptr, nullptr);
+    if (sqlite_res != SQLITE_OK) {
+      if (res) {
+        *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res,
+                                nullptr);
+      }
+      goto db_commit;
+    }
+#ifdef TSCB_S3C
+    sqlite_res = sqlite3_exec(db,
+                              "CREATE TABLE s3_srvs (id INTEGER PRIMARY KEY, "
+                              "url TEXT UNIQUE NOT NULL, timestamp INTEGER)",
+                              nullptr, nullptr, nullptr);
+    if (sqlite_res != SQLITE_OK) {
+      if (res) {
+        *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res,
+                                nullptr);
+      }
+      goto db_commit;
+    }
+    sqlite_res = sqlite3_exec(
+        db,
+        "CREATE TABLE s3_entries (app_id INTEGER, depot_id INTEGER, srv_id "
+        "INTEGER, PRIMARY KEY (app_id, depot_id, srv_id), FOREIGN KEY (srv_id) "
+        "REFERENCES s3_srvs(id) ON DELETE CASCADE)",
+        nullptr, nullptr, nullptr);
+    if (sqlite_res != SQLITE_OK) {
+      if (res) {
+        *res = tsc_mkres_sqlite(TSC_STATUS_cache_db_tbl_create, sqlite_res,
+                                nullptr);
+      }
+      goto db_commit;
     }
 #endif // def TSCB_S3C
     // Write new schema version number
     char ver_query[32];
-    snprintf(ver_query, sizeof ver_query, "PRAGMA user_version = %u", tscp_db_ver_current);
+    snprintf(ver_query, sizeof ver_query, "PRAGMA user_version = %u",
+             tscp_db_ver_current);
     sqlite_res = sqlite3_exec(db, ver_query, nullptr, nullptr, nullptr);
     if (sqlite_res != SQLITE_OK) {
-        if (res) {
-          *res = tsc_mkres_sqlite(TSC_STATUS_cache_ver_write, sqlite_res, nullptr);
-        }
-        goto db_commit;
+      if (res) {
+        *res =
+            tsc_mkres_sqlite(TSC_STATUS_cache_ver_write, sqlite_res, nullptr);
+      }
+      goto db_commit;
     }
     sqlite_res = sqlite3_exec(db, "COMMIT", nullptr, nullptr, nullptr);
     if (sqlite_res != SQLITE_OK) {
       if (res) {
-        *res = tsc_mkres_sqlite(TSC_STATUS_cache_trans_commit, sqlite_res, nullptr);
+        *res = tsc_mkres_sqlite(TSC_STATUS_cache_trans_commit, sqlite_res,
+                                nullptr);
       }
       goto close_db;
     }
@@ -349,7 +385,8 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
     atomic_init(&lib->ref_count, 3);
   } else {
     atomic_init(&lib->ref_count, 1);
-    const int uv_res = uv_thread_create(&lib->loop_thread, tsci_event_loop, lib);
+    const int uv_res =
+        uv_thread_create(&lib->loop_thread, tsci_event_loop, lib);
     if (uv_res != 0) {
       if (res) {
         *res = tsc_mkres_uv(TSC_STATUS_uv_thread_create, uv_res);
@@ -357,7 +394,8 @@ tsc_lib_ctx *tsc_lib_create(void *cache, void *loop, tsc_res *res) {
       goto close_db;
     }
     tsci_os_futex_wait(&lib->state, TSCI_LOOP_STATE_stopped, 5000);
-    if (atomic_load_explicit(&lib->state, memory_order_acquire) == TSCI_LOOP_STATE_error) {
+    if (atomic_load_explicit(&lib->state, memory_order_acquire) ==
+        TSCI_LOOP_STATE_error) {
       if (res) {
         if (res) {
           *res = lib->init_err;

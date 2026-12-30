@@ -264,6 +264,8 @@ static inline const char *tscp_msg_errc(tsc_status errc) {
     return tsc_gettext("Timed out waiting for server response");
   case TSC_STATUS_sha:
     return tsc_gettext("SHA-1 hashing failure");
+  case TSC_STATUS_sodium_init:
+    return tsc_gettext("Failed to initialize libsodium");
   case TSC_STATUS_sp_chunk:
     return tsc_gettext("Failed to download chunk from SteamPipe");
   case TSC_STATUS_sp_decode:
